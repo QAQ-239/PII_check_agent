@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>个人信息审核控制台</title>
+  <link rel="stylesheet" href="/static/style.css?v=20260330d" />
+</head>
+<body>
+  <main class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-block">
+        <p class="eyebrow">PII 审核实验室</p>
+        <h1>个人信息审核控制台</h1>
+        <p class="muted">在一个控制台中统一完成单条文本、文档、批量数据、数据库和服务器路径的隐私审核。</p>
+      </div>
+
+      <nav class="nav-sections">
+        <a href="#single-review" class="nav-card">
+          <span class="nav-index">01</span>
+          <span>
+            <strong>单条审核</strong>
+            <small>检测一段文本，查看命中项与脱敏结果。</small>
+          </span>
+        </a>
+        <a href="#document-review" class="nav-card">
+          <span class="nav-index">02</span>
+          <span>
+            <strong>文档审核</strong>
+            <small>处理 PDF、图片和 DOCX，并导出脱敏结果。</small>
+          </span>
+        </a>
+        <a href="#batch-review" class="nav-card">
+          <span class="nav-index">03</span>
+          <span>
+            <strong>批量审核</strong>
+            <small>一次上传多条数据，并导出 JSON 或 CSV 结果。</small>
+          </span>
+        </a>
+        <a href="#db-review" class="nav-card">
+          <span class="nav-index">04</span>
+          <span>
+            <strong>数据库控制台</strong>
+            <small>连接 MySQL、预览表数据并扫描结构化资产。</small>
+          </span>
+        </a>
+        <a href="#server-scan" class="nav-card">
+          <span class="nav-index">05</span>
+          <span>
+            <strong>服务器扫描</strong>
+            <small>扫描本地或远程服务器路径，并支持按隐私维度筛选。</small>
+          </span>
+        </a>
+      </nav>
+
+      <div class="sidebar-note">
+        <span class="note-dot"></span>
+        <p>推荐流程：先在单条审核里验证规则，再切换到文档、批量、数据库或服务器扫描做完整验证。</p>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <section class="stage" id="single-review">
+        <div class="stage-head">
+          <p class="eyebrow">文本审核</p>
+          <h2>单条审核</h2>
+          <p class="muted">支持 rule、presidio 和 llm 三种引擎，默认使用 auto。</p>
+        </div>
+
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>输入</h3>
+            <form method="post" action="/web/review#single-review">
+              <label>文档 ID</label>
+              <input name="doc_id" required value="{% if input %}{{ input.doc_id }}{% else %}doc_demo_001{% endif %}">
+
+              <label>严格级别</label>
+              <select name="strict_level">
+                <option value="low" {% if input and input.strict_level == 'low' %}selected{% endif %}>low</option>
+                <option value="medium" {% if not input or input.strict_level == 'medium' %}selected{% endif %}>medium</option>
+                <option value="high" {% if input and input.strict_level == 'high' %}selected{% endif %}>high</option>
+              </select>
+
+              <label>检测引擎</label>
+              <select name="detection_engine">
+                <option value="auto" {% if not input or input.detection_engine == 'auto' %}selected{% endif %}>auto</option>
+                <option value="rule" {% if input and input.detection_engine == 'rule' %}selected{% endif %}>rule</option>
+                <option value="presidio" {% if input and input.detection_engine == 'presidio' %}selected{% endif %}>presidio</option>
+                <option value="llm" {% if input and input.detection_engine == 'llm' %}selected{% endif %}>llm</option>
+              </select>
+
+              <label>处理动作</label>
+              <select name="action">
+                <option value="detect_only" {% if input and input.action == 'detect_only' %}selected{% endif %}>detect_only</option>
+                <option value="detect_and_mask" {% if not input or input.action == 'detect_and_mask' %}selected{% endif %}>detect_and_mask</option>
+              </select>
+
+              <label>审核文本</label>
+              <textarea name="text" rows="10" required>{% if input %}{{ input.text }}{% else %}Name: Zhang San, ID: 11010519491231002X, Phone: 13800138000{% endif %}</textarea>
+
+              <button type="submit">开始单条审核</button>
+            </form>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>结果</h3>
+            {% if result %}
+            <div class="stat-grid">
+              <div class="stat-card"><span>处置建议</span><strong>{{ result.decision }}</strong></div>
+              <div class="stat-card"><span>风险等级</span><strong>{{ result.risk_level }}</strong></div>
+              <div class="stat-card"><span>引擎</span><strong>{{ result.audit.model_version }}</strong></div>
+            </div>
+            <h4>命中项</h4>
+            <ul class="finding-list">
+              {% for f in result.findings %}
+              <li><strong>[{{ f.entity_type }}]</strong> {{ f.text_fragment }} <span class="muted">score={{ f.score }} / {{ f.reason }}</span></li>
+              {% endfor %}
+            </ul>
+            <h4>脱敏文本</h4>
+            <pre>{% if result.masked_text %}{{ result.masked_text }}{% else %}None{% endif %}</pre>
+            {% else %}
+            <p class="muted empty-state">提交一段文本后，这里会显示审核结果。</p>
+            {% endif %}
+          </section>
+        </div>
+      </section>
+
+      <section class="stage" id="document-review">
+        <div class="stage-head">
+          <p class="eyebrow">文档审核</p>
+          <h2>文档审核</h2>
+          <p class="muted">上传 PDF、图片或 DOCX 文件，支持 OCR 和脱敏结果导出。</p>
+        </div>
+
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>文档输入</h3>
+            <form method="post" action="/web/review/document#document-review" enctype="multipart/form-data">
+              <label>上传文件</label>
+              <input type="file" name="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.tif,.tiff" required>
+
+              <label>严格级别</label>
+              <select name="strict_level">
+                <option value="low" {% if document_input and document_input.strict_level == 'low' %}selected{% endif %}>low</option>
+                <option value="medium" {% if not document_input or document_input.strict_level == 'medium' %}selected{% endif %}>medium</option>
+                <option value="high" {% if document_input and document_input.strict_level == 'high' %}selected{% endif %}>high</option>
+              </select>
+
+              <label>检测引擎</label>
+              <select name="detection_engine">
+                <option value="auto" {% if not document_input or document_input.detection_engine == 'auto' %}selected{% endif %}>auto</option>
+                <option value="rule" {% if document_input and document_input.detection_engine == 'rule' %}selected{% endif %}>rule</option>
+                <option value="presidio" {% if document_input and document_input.detection_engine == 'presidio' %}selected{% endif %}>presidio</option>
+                <option value="llm" {% if document_input and document_input.detection_engine == 'llm' %}selected{% endif %}>llm</option>
+              </select>
+
+              <label>处理动作</label>
+              <select name="action">
+                <option value="detect_only" {% if document_input and document_input.action == 'detect_only' %}selected{% endif %}>detect_only</option>
+                <option value="detect_and_mask" {% if not document_input or document_input.action == 'detect_and_mask' %}selected{% endif %}>detect_and_mask</option>
+              </select>
+
+              <label>OCR 引擎</label>
+              <select name="ocr_engine">
+                <option value="paddleocr" {% if not document_input or document_input.ocr_engine == 'paddleocr' %}selected{% endif %}>paddleocr</option>
+              </select>
+
+              <label class="inline-check"><input type="checkbox" name="enable_ocr" value="true" {% if not document_input or document_input.enable_ocr %}checked{% endif %}> 启用 OCR</label>
+              <label class="inline-check"><input type="checkbox" name="generate_redacted_file" value="true" {% if not document_input or document_input.generate_redacted_file %}checked{% endif %}> 生成脱敏文件</label>
+
+              <button type="submit">开始文档审核</button>
+            </form>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>文档结果</h3>
+            {% if document_result %}
+            <div class="stat-grid">
+              <div class="stat-card"><span>文件</span><strong>{{ document_result.file_name }}</strong></div>
+              <div class="stat-card"><span>风险等级</span><strong>{{ document_result.risk_level }}</strong></div>
+              <div class="stat-card"><span>页数</span><strong>{{ document_result.total_pages }}</strong></div>
+            </div>
+            <p class="warning-line"><strong>告警/提示：</strong> {{ document_result.warnings | join(' | ') }}</p>
+            <h4>脱敏预览</h4>
+            <pre>{{ document_result.masked_preview or 'None' }}</pre>
+            {% if document_result.redacted_file %}
+            <p><a class="action-link" href="{{ document_result.redacted_file }}" target="_blank">下载脱敏结果{% if document_result.file_type == '.pdf' %} PDF{% elif document_result.file_type == '.docx' %} DOCX{% else %} 图片{% endif %}</a></p>
+            {% endif %}
+            <h4>分页摘要</h4>
+            <ul class="finding-list compact-list">
+              {% for page in document_result.per_page %}
+              <li><strong>Page {{ page.page }}</strong> <span class="muted">{{ page.risk_level }} / findings={{ page.findings | length }}</span></li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted empty-state">上传文档后，这里会显示 OCR 审核结果。</p>
+            {% endif %}
+          </section>
+        </div>
+      </section>
+
+      <section class="stage" id="batch-review">
+        <div class="stage-head">
+          <p class="eyebrow">批量审核</p>
+          <h2>批量审核</h2>
+          <p class="muted">上传 .txt、.csv、.json 或 .jsonl 文件，并导出 JSON 或 CSV 结果。</p>
+        </div>
+
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>批量输入</h3>
+            <form method="post" action="/web/review/batch#batch-review" enctype="multipart/form-data">
+              <label>上传文件</label>
+              <input type="file" name="file" accept=".txt,.csv,.json,.jsonl,.ndjson" required>
+
+              <label>严格级别</label>
+              <select name="strict_level">
+                <option value="low" {% if batch_input and batch_input.strict_level == 'low' %}selected{% endif %}>low</option>
+                <option value="medium" {% if not batch_input or batch_input.strict_level == 'medium' %}selected{% endif %}>medium</option>
+                <option value="high" {% if batch_input and batch_input.strict_level == 'high' %}selected{% endif %}>high</option>
+              </select>
+
+              <label>检测引擎</label>
+              <select name="detection_engine">
+                <option value="auto" {% if not batch_input or batch_input.detection_engine == 'auto' %}selected{% endif %}>auto</option>
+                <option value="rule" {% if batch_input and batch_input.detection_engine == 'rule' %}selected{% endif %}>rule</option>
+                <option value="presidio" {% if batch_input and batch_input.detection_engine == 'presidio' %}selected{% endif %}>presidio</option>
+                <option value="llm" {% if batch_input and batch_input.detection_engine == 'llm' %}selected{% endif %}>llm</option>
+              </select>
+
+              <label>处理动作</label>
+              <select name="action">
+                <option value="detect_only" {% if batch_input and batch_input.action == 'detect_only' %}selected{% endif %}>detect_only</option>
+                <option value="detect_and_mask" {% if not batch_input or batch_input.action == 'detect_and_mask' %}selected{% endif %}>detect_and_mask</option>
+              </select>
+
+              <button type="submit">开始批量审核</button>
+            </form>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>批量结果</h3>
+            {% if batch_result %}
+            <div class="stat-grid">
+              <div class="stat-card"><span>任务 ID</span><strong>{{ batch_result.job_id }}</strong></div>
+              <div class="stat-card"><span>总数</span><strong>{{ batch_result.total }}</strong></div>
+              <div class="stat-card"><span>高/中/低</span><strong>{{ batch_result.high }}/{{ batch_result.medium }}/{{ batch_result.low }}</strong></div>
+            </div>
+            <p class="action-row">
+              <a class="action-link" href="{{ batch_result.export_json }}" target="_blank">下载 JSON</a>
+              <a class="action-link secondary-link" href="{{ batch_result.export_csv }}" target="_blank">下载 CSV</a>
+            </p>
+            <h4>记录摘要</h4>
+            <ul class="finding-list compact-list">
+              {% for r in batch_result.results %}
+              <li><strong>{{ r.doc_id }}</strong> <span class="muted">{{ r.risk_level }} / {{ r.decision }} / findings={{ r.finding_count }}</span></li>
+              {% endfor %}
+            </ul>
+            {% else %}
+            <p class="muted empty-state">上传批量文件后，这里会显示审核结果。</p>
+            {% endif %}
+          </section>
+        </div>
+      </section>
+
+      <section class="stage" id="db-review">
+        <div class="stage-head">
+          <p class="eyebrow">MySQL 控制台</p>
+          <h2>数据库控制台</h2>
+          <p class="muted">连接 MySQL、创建演示数据库、预览表数据，并直接触发结构化检测流程。</p>
+        </div>
+
+        <div class="db-grid">
+          <section class="panel form-panel">
+            <h3>连接与演示库初始化</h3>
+            <label>主机地址</label>
+            <input id="db-host" value="127.0.0.1">
+
+            <label>端口</label>
+            <input id="db-port" type="number" value="3306">
+
+            <label>用户名</label>
+            <input id="db-user" placeholder="root">
+
+            <label>密码</label>
+            <input id="db-password" type="password" placeholder="Enter MySQL password">
+
+            <label>数据库名</label>
+            <input id="db-database" value="privacy_demo" placeholder="Example: privacy_demo">
+
+            <div class="button-row">
+              <button type="button" id="db-test-btn">测试连接</button>
+              <button type="button" id="db-setup-btn">创建演示库</button>
+            </div>
+            <div class="button-row compact-row">
+              <button type="button" id="db-load-btn">加载数据库</button>
+              <button type="button" id="db-tables-btn">加载表列表</button>
+            </div>
+
+            <p class="status-line" id="db-status">等待 MySQL 连接。</p>
+
+            <h4>数据库列表</h4>
+            <div class="chip-row" id="db-list"></div>
+
+            <h4>表列表</h4>
+            <div class="chip-row" id="db-table-list"></div>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>预览与扫描</h3>
+            <label>表名</label>
+            <select id="db-table"></select>
+
+            <label>预览 / 扫描行数</label>
+            <input id="db-limit" type="number" value="20" min="1" max="200">
+
+            <label>场景</label>
+            <select id="db-scene">
+              <option value="database_export">database_export</option>
+              <option value="analytics">analytics</option>
+              <option value="testing">testing</option>
+              <option value="outsourcing">outsourcing</option>
+              <option value="customer_service">customer_service</option>
+            </select>
+
+            <label class="inline-check"><input id="db-use-llm" type="checkbox" checked> 扫描时启用 LLM 合规推理</label>
+
+            <div class="button-row compact-row db-three-row">
+              <button type="button" id="db-preview-btn">预览表数据</button>
+              <button type="button" id="db-masked-btn">脱敏预览</button>
+              <button type="button" id="db-scan-btn">扫描当前表</button>
+            </div>
+
+            <h4>原始预览</h4>
+            <p class="muted" id="db-preview-meta">尚未预览任何表。</p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead id="db-preview-head"></thead>
+                <tbody id="db-preview-body"></tbody>
+              </table>
+            </div>
+
+            <h4>脱敏预览</h4>
+            <p class="muted" id="db-masked-meta">尚未生成脱敏预览。</p>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead id="db-masked-head"></thead>
+                <tbody id="db-masked-body"></tbody>
+              </table>
+            </div>
+
+            <h4>扫描结果</h4>
+            <div class="stat-grid" id="db-scan-summary"></div>
+
+            <div class="table-wrap compact-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>字段</th>
+                    <th>资产类型</th>
+                    <th>敏感级别</th>
+                    <th>风险</th>
+                    <th>实体</th>
+                  </tr>
+                </thead>
+                <tbody id="db-scan-columns"></tbody>
+              </table>
+            </div>
+
+            <h4>命中规则</h4>
+            <ul class="finding-list compact-list policy-list" id="db-scan-policy"></ul>
+          </section>
+        </div>
+      </section>
+
+      <section class="stage" id="server-scan">
+        <div class="stage-head">
+          <p class="eyebrow">服务器扫描</p>
+          <h2>服务器扫描控制台</h2>
+          <p class="muted">支持本地目录扫描和远程服务器路径扫描，可选择隐私维度并查看统一报告理由。</p>
+        </div>
+
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>扫描配置</h3>
+
+            <label>扫描模式</label>
+            <select id="scan-mode">
+              <option value="local">本地</option>
+              <option value="remote">远程</option>
+            </select>
+
+            <div id="scan-local-panel">
+              <label>本地根路径</label>
+              <input id="scan-root-path" value="/home/Newdisk2/aofanyu/project/person_check/lab/virtual_server">
+            </div>
+
+            <div id="scan-remote-panel" class="hidden">
+              <label>服务器地址</label>
+              <input id="scan-host" placeholder="10.0.0.12">
+
+              <label>服务器端口</label>
+              <input id="scan-port" type="number" value="22">
+
+              <label>用户名</label>
+              <input id="scan-username" placeholder="audit_user">
+
+              <label>密码</label>
+              <input id="scan-password" type="password" placeholder="Enter SSH password">
+
+              <label>远程根路径</label>
+              <input id="scan-remote-root-path" placeholder="/data/export">
+            </div>
+
+            <label>严格级别</label>
+            <select id="scan-strict-level">
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high" selected>high</option>
+            </select>
+
+            <label>检测引擎</label>
+            <select id="scan-engine">
+              <option value="auto" selected>auto</option>
+              <option value="rule">rule</option>
+              <option value="presidio">presidio</option>
+              <option value="llm">llm</option>
+            </select>
+
+            <label>最大文件数</label>
+            <input id="scan-max-files" type="number" value="200" min="1" max="5000">
+
+            <label>检测维度</label>
+            <div class="chip-row checkbox-chip-row" id="scan-dimensions">
+              <label class="inline-check"><input type="checkbox" value="identity" checked> 身份类</label>
+              <label class="inline-check"><input type="checkbox" value="contact" checked> 联系类</label>
+              <label class="inline-check"><input type="checkbox" value="financial" checked> 金融类</label>
+              <label class="inline-check"><input type="checkbox" value="credentials" checked> 凭证类</label>
+              <label class="inline-check"><input type="checkbox" value="transaction" checked> 交易类</label>
+            </div>
+
+            <label class="inline-check"><input id="scan-recursive" type="checkbox" checked> 递归扫描</label>
+            <label class="inline-check"><input id="scan-use-llm" type="checkbox"> 结构化数据启用 LLM 推理</label>
+            <label class="inline-check"><input id="scan-enable-ocr" type="checkbox"> 启用 OCR</label>
+            <label class="inline-check"><input id="scan-write-report" type="checkbox" checked> 报告写入 outputs/</label>
+
+            <button type="button" id="scan-run-btn">开始服务器扫描</button>
+            <p class="status-line" id="scan-status">等待扫描请求。</p>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>扫描结果</h3>
+            <div class="stat-grid" id="scan-summary"></div>
+
+            <h4>本次检测维度</h4>
+            <p class="muted" id="scan-dimensions-echo">尚未执行。</p>
+
+            <h4>资源结果</h4>
+            <div class="resource-list" id="scan-resources">
+              <p class="muted empty-state">执行扫描后，这里会显示资源级别的处置建议和理由。</p>
+            </div>
+
+            <h4>错误</h4>
+            <ul class="finding-list compact-list" id="scan-errors">
+              <li class="muted empty-state">尚未执行扫描。</li>
+            </ul>
+          </section>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script src="/static/db_console.js?v=20260330d"></script>
+  <script src="/static/server_scan_console.js?v=20260422a"></script>
+  <script src="/static/i18n_cn.js?v=20260330d"></script>
+</body>
+</html>
