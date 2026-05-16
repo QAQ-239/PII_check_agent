@@ -7,7 +7,7 @@ import shutil
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from uuid import uuid4
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -48,6 +48,15 @@ from app.models import (
     MySQLTableScanRequest,
     ReviewRequest,
     ReviewResponse,
+    RuleDraft,
+    RuleDeleteRequest,
+    RuleIngestApproveRequest,
+    RuleIngestApproveResponse,
+    RuleIngestAnalyzeResponse,
+    RuleManagementActionResponse,
+    RuleManagementListResponse,
+    RuleRollbackRequest,
+    RuleStatusUpdateRequest,
     ServerScanRequest,
     ServerScanResponse,
     StrictLevel,
@@ -55,8 +64,18 @@ from app.models import (
     TransferMonitorResponse,
     StructuredReviewResponse,
 )
+from app.rule_ingest import (
+    analyze_rule_text,
+    approve_rule_drafts,
+    delete_custom_rule,
+    list_custom_rules,
+    rollback_custom_rules,
+    set_custom_rule_enabled,
+)
 from app.server_scan import run_server_scan
 from app.transfer_monitor import run_transfer_monitor
+from app.policy_engine import list_policy_knowledge_rules
+from app.history import append_history, clear_history, list_history
 from app.detectors import detect
 from app.service import mask_text, review_text
 from app.structured_scan import scan_structured_content, scan_structured_tables
@@ -565,16 +584,110 @@ def api_mysql_masked_preview(req: MySQLTableRequest):
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+
+
+def _risk_from_counts(high: int, medium: int) -> str:
+    if high > 0:
+        return "high"
+    if medium > 0:
+        return "medium"
+    return "low"
+
+
+def _append_mysql_scan_history(response: StructuredReviewResponse) -> None:
+    try:
+        table = response.tables[0] if response.tables else None
+        high_cols = sum(1 for col in (table.columns if table else []) if col.risk_level == "high")
+        medium_cols = sum(1 for col in (table.columns if table else []) if col.risk_level == "medium")
+        low_cols = sum(1 for col in (table.columns if table else []) if col.risk_level == "low")
+        risk = response.overall_risk_level
+        if risk == "high":
+            report = "数据库表存在高风险字段，建议过滤高风险字段，导出前必须脱敏并审批。"
+        elif risk == "medium":
+            report = "数据库表存在中风险字段，建议复核字段用途并确认最小必要范围。"
+        else:
+            report = "数据库表未发现明显高风险字段，可放行并保留扫描记录。"
+        append_history(
+            {
+                "id": f"mysql_scan_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:8]}",
+                "task": "数据库扫描",
+                "title": table.table_name if table else response.source_name,
+                "risk": risk,
+                "decision": response.decision,
+                "summary": f"字段数 {len(table.columns) if table else 0}，高/中/低 {high_cols}/{medium_cols}/{low_cols}",
+                "recommendation": report,
+                "detail": {
+                    "report": report,
+                    "metrics": [
+                        {"label": "数据源", "value": response.source_name},
+                        {"label": "表名", "value": table.table_name if table else "-"},
+                        {"label": "字段数", "value": len(table.columns) if table else 0},
+                        {"label": "高/中/低", "value": f"{high_cols}/{medium_cols}/{low_cols}"},
+                    ],
+                    "items": [
+                        f"{col.column_name}：{col.risk_level} / {', '.join(col.detected_entities) or '-'}"
+                        for col in (table.columns if table else [])
+                    ],
+                    "raw": response.model_dump(),
+                },
+            }
+        )
+    except Exception:
+        pass
+
+
+def _append_server_scan_history(response: ServerScanResponse) -> None:
+    try:
+        summary = response.summary
+        risk = _risk_from_counts(summary.high_risk, summary.medium_risk)
+        if summary.high_risk > 0:
+            report = "服务器扫描发现高风险资源，建议优先过滤或隔离高风险资源，输出前进行脱敏和审批。"
+        elif summary.medium_risk > 0:
+            report = "服务器扫描发现中风险资源，建议复核资源用途和业务必要性后放行。"
+        else:
+            report = "服务器扫描未发现高风险资源，可保留报告后放行。"
+        append_history(
+            {
+                "id": response.report_id,
+                "task": "服务器扫描",
+                "title": response.report_id,
+                "risk": risk,
+                "decision": "review" if risk in {"high", "medium"} else "pass",
+                "summary": f"扫描资源 {summary.scanned_resources}，高/中/低 {summary.high_risk}/{summary.medium_risk}/{summary.low_risk}",
+                "recommendation": report,
+                "detail": {
+                    "report": report,
+                    "metrics": [
+                        {"label": "报告ID", "value": response.report_id},
+                        {"label": "根路径", "value": response.root_path or "-"},
+                        {"label": "扫描资源", "value": summary.scanned_resources},
+                        {"label": "高/中/低", "value": f"{summary.high_risk}/{summary.medium_risk}/{summary.low_risk}"},
+                        {"label": "错误数", "value": summary.error_count},
+                    ],
+                    "items": [
+                        f"{item.resource_type}：{item.risk_level} / {item.decision} / {item.resource_id}"
+                        for item in response.resources[:50]
+                    ],
+                    "raw": response.model_dump(),
+                },
+            }
+        )
+    except Exception:
+        pass
+
+
 @app.post("/api/db/mysql/scan", response_model=StructuredReviewResponse)
 def api_mysql_scan(req: MySQLTableScanRequest):
     try:
         table_payload = fetch_table_payload(req.model_dump(), database=req.database, table=req.table, limit=req.limit)
-        return scan_structured_tables(
+        response = scan_structured_tables(
             source_name=f"mysql://{req.host}:{req.port}/{req.database}/{req.table}",
             tables=[table_payload],
             use_llm=req.use_llm,
             scene=req.scene,
         )
+        _append_mysql_scan_history(response)
+        return response
     except MySQLManagerError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -582,7 +695,9 @@ def api_mysql_scan(req: MySQLTableScanRequest):
 @app.post("/api/server-scan/run", response_model=ServerScanResponse)
 def api_server_scan_run(req: ServerScanRequest):
     try:
-        return run_server_scan(req, output_dir=EXPORT_DIR)
+        response = run_server_scan(req, output_dir=EXPORT_DIR)
+        _append_server_scan_history(response)
+        return response
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -593,6 +708,110 @@ def api_transfer_monitor_run(req: TransferMonitorRequest):
         return run_transfer_monitor(req, output_dir=EXPORT_DIR)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/history")
+def api_history(task: Optional[str] = None, limit: int = 200):
+    return list_history(task=task, limit=limit)
+
+
+@app.post("/api/history")
+def api_history_append(payload: dict):
+    return append_history(payload)
+
+
+@app.delete("/api/history")
+def api_history_clear():
+    return clear_history()
+
+
+@app.get("/api/knowledge/rules")
+def api_knowledge_rules():
+    return list_policy_knowledge_rules()
+
+
+@app.post("/api/rule-ingest/analyze", response_model=RuleIngestAnalyzeResponse)
+async def api_rule_ingest_analyze(
+    file: Optional[UploadFile] = File(None),
+    text: str = Form(""),
+    source_name: str = Form("manual_text"),
+    parser_mode: str = Form("auto"),
+    enable_ocr: bool = Form(False),
+    ocr_engine: str = Form("paddleocr"),
+):
+    chunks: List[str] = []
+    warnings: List[str] = []
+    resolved_source = source_name.strip() or "manual_text"
+
+    if file and file.filename:
+        suffix = Path(file.filename).suffix.lower()
+        doc_id = f"rule_source_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:8]}"
+        upload_path = UPLOAD_DIR / f"{doc_id}{suffix}"
+        with upload_path.open("wb") as f:
+            shutil.copyfileobj(file.file, f)
+        resolved_source = file.filename
+        try:
+            pages, extract_warnings = extract_document_text(
+                str(upload_path),
+                enable_ocr=enable_ocr,
+                ocr_engine=ocr_engine,
+            )
+        except RuntimeError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        warnings.extend(extract_warnings)
+        chunks.extend(str(page.get("text", "")) for page in pages)
+
+    if text.strip():
+        chunks.append(text.strip())
+
+    merged_text = "\n".join(chunk for chunk in chunks if chunk.strip())
+    if not merged_text.strip():
+        raise HTTPException(status_code=400, detail="请上传规则文档，或输入规则文本。")
+
+    response = analyze_rule_text(
+        merged_text,
+        source_name=resolved_source,
+        output_dir=EXPORT_DIR,
+        parser_mode=parser_mode,
+    )
+    response.warnings.extend(warnings)
+    return response
+
+
+@app.post("/api/rule-ingest/approve", response_model=RuleIngestApproveResponse)
+def api_rule_ingest_approve(req: RuleIngestApproveRequest):
+    if not req.drafts:
+        raise HTTPException(status_code=400, detail="没有可确认的规则草案。")
+    return approve_rule_drafts([RuleDraft(**draft.model_dump()) for draft in req.drafts])
+
+
+@app.get("/api/rule-ingest/rules", response_model=RuleManagementListResponse)
+def api_rule_ingest_rules():
+    return list_custom_rules()
+
+
+@app.post("/api/rule-ingest/rules/{rule_id}/status", response_model=RuleManagementActionResponse)
+def api_rule_ingest_rule_status(rule_id: str, req: RuleStatusUpdateRequest):
+    try:
+        return set_custom_rule_enabled(rule_id, enabled=req.enabled, operator=req.operator)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.delete("/api/rule-ingest/rules/{rule_id}", response_model=RuleManagementActionResponse)
+def api_rule_ingest_rule_delete(rule_id: str, req: RuleDeleteRequest):
+    try:
+        return delete_custom_rule(rule_id, operator=req.operator)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/rule-ingest/rollback", response_model=RuleManagementActionResponse)
+def api_rule_ingest_rollback(req: RuleRollbackRequest):
+    try:
+        return rollback_custom_rules(req.version_id, operator=req.operator)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @app.get("/", response_class=HTMLResponse)

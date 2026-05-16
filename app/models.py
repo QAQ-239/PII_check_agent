@@ -309,3 +309,80 @@ class TransferMonitorRequest(BaseModel):
     ocr_engine: str = Field(default="paddleocr")
     structured_use_llm: bool = Field(default=False)
     write_report: bool = Field(default=True)
+
+
+class RuleDraft(BaseModel):
+    rule_id: str
+    title: str
+    source: str
+    basis: str
+    category: str
+    scenes: List[str] = Field(default_factory=list)
+    trigger_entities: List[str] = Field(default_factory=list)
+    trigger_keywords: List[str] = Field(default_factory=list)
+    recommended_action: str
+    risk_level: str
+    content: str
+    confidence: str = "medium"
+    evidence: str = ""
+
+
+class RuleIngestAnalyzeResponse(BaseModel):
+    analysis_id: str
+    source_name: str
+    parser_mode: str = "auto"
+    parser_used: str = "heuristic"
+    llm_used: bool = False
+    text_excerpt: str
+    rule_count: int
+    drafts: List[RuleDraft]
+    warnings: List[str] = Field(default_factory=list)
+    draft_file: Optional[str] = None
+
+
+class RuleIngestApproveRequest(BaseModel):
+    analysis_id: Optional[str] = None
+    drafts: List[RuleDraft]
+    operator: Optional[str] = None
+
+
+class RuleIngestApproveResponse(BaseModel):
+    approved_count: int
+    active_rules_file: str
+    rule_ids: List[str]
+
+
+class RuleVersionInfo(BaseModel):
+    version_id: str
+    created_at: str
+    operation: str
+    operator: Optional[str] = None
+    rule_count: int
+    version_file: str
+
+
+class RuleManagementListResponse(BaseModel):
+    active_rules_file: str
+    rules: List[Dict[str, Any]] = Field(default_factory=list)
+    versions: List[RuleVersionInfo] = Field(default_factory=list)
+
+
+class RuleStatusUpdateRequest(BaseModel):
+    enabled: bool
+    operator: Optional[str] = None
+
+
+class RuleDeleteRequest(BaseModel):
+    operator: Optional[str] = None
+
+
+class RuleRollbackRequest(BaseModel):
+    version_id: str
+    operator: Optional[str] = None
+
+
+class RuleManagementActionResponse(BaseModel):
+    success: bool
+    active_rules_file: str
+    rule_count: int
+    version: Optional[RuleVersionInfo] = None

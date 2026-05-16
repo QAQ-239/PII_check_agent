@@ -113,6 +113,28 @@
     });
   }
 
+  function renderMaskedPreview(data) {
+    els.maskedMeta.textContent = `数据库 ${data.database} / 表 ${data.table} / 总行数 ${data.row_count} / 脱敏预览 ${data.rows.length}`;
+    els.maskedHead.innerHTML = '';
+    els.maskedBody.innerHTML = '';
+    const headRow = document.createElement('tr');
+    data.columns.forEach((name) => {
+      const th = document.createElement('th');
+      th.textContent = name;
+      headRow.appendChild(th);
+    });
+    els.maskedHead.appendChild(headRow);
+    data.rows.forEach((row) => {
+      const tr = document.createElement('tr');
+      data.columns.forEach((col) => {
+        const td = document.createElement('td');
+        td.textContent = row[col] == null ? '' : String(row[col]);
+        tr.appendChild(td);
+      });
+      els.maskedBody.appendChild(tr);
+    });
+  }
+
   function renderScan(data) {
     const table = data.tables && data.tables[0];
     if (!table) {
@@ -121,11 +143,42 @@
       els.scanPolicy.innerHTML = '';
       return;
     }
+    const highCols = table.columns.filter((col) => col.risk_level === 'high').length;
+    const mediumCols = table.columns.filter((col) => col.risk_level === 'medium').length;
+    const lowCols = table.columns.filter((col) => col.risk_level === 'low').length;
+    const reportText = table.overall_risk_level === 'high'
+      ? '数据库表存在高风险字段，建议过滤高风险字段，导出前必须脱敏并审批。'
+      : table.overall_risk_level === 'medium'
+        ? '数据库表存在中风险字段，建议复核字段用途并确认最小必要范围。'
+        : '数据库表未发现明显高风险字段，可放行并保留扫描记录。';
     els.scanSummary.innerHTML = `
       <div class="stat-card"><span>Decision</span><strong>${table.decision}</strong></div>
       <div class="stat-card"><span>Risk</span><strong>${table.overall_risk_level}</strong></div>
       <div class="stat-card"><span>LLM</span><strong>${table.llm_used ? 'used' : 'fallback'}</strong></div>
+      <div class="chart-card stat-wide"><h4>字段风险分布</h4><div class="chart-pie" data-high="${highCols}" data-medium="${mediumCols}" data-low="${lowCols}"></div></div>
+      <div class="report-box stat-wide"><h4>数据库扫描报文</h4><p>${reportText}</p><ul><li>表名：${table.table_name}</li><li>字段风险：高 ${highCols} / 中 ${mediumCols} / 低 ${lowCols}</li></ul></div>
     `;
+    window.PiiInsights?.renderAllPies(els.scanSummary);
+    window.PiiInsights?.addHistory({
+      task: '数据库扫描',
+      title: table.table_name || 'MySQL 表扫描',
+      risk: table.overall_risk_level,
+      decision: table.decision,
+      summary: `字段数 ${table.columns.length}，高/中/低 ${highCols}/${mediumCols}/${lowCols}`,
+      recommendation: reportText,
+      persist: false,
+      detail: {
+        report: reportText,
+        metrics: [
+          { label: '表名', value: table.table_name || '-' },
+          { label: '字段数', value: table.columns.length },
+          { label: '高/中/低', value: `${highCols}/${mediumCols}/${lowCols}` },
+          { label: 'LLM', value: table.llm_used ? 'used' : 'fallback' },
+        ],
+        items: table.columns.map((col) => `${col.column_name}：${col.risk_level} / ${(col.detected_entities || []).join(', ') || '-'}`),
+        raw: table,
+      },
+    });
     els.scanColumns.innerHTML = table.columns.map((col) => `
       <tr>
         <td>${col.column_name}</td>

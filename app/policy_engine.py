@@ -3,7 +3,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List
 
-RULES_PATH = Path(__file__).resolve().parent.parent / 'knowledge' / 'policy_rules.jsonl'
+KNOWLEDGE_DIR = Path(__file__).resolve().parent.parent / 'knowledge'
+RULES_PATH = KNOWLEDGE_DIR / 'policy_rules.jsonl'
+CUSTOM_RULES_PATH = KNOWLEDGE_DIR / 'custom_policy_rules.jsonl'
 RISK_ORDER = {'low': 0, 'medium': 1, 'high': 2}
 
 
@@ -14,18 +16,78 @@ def _max_risk(a: str, b: str) -> str:
 @lru_cache(maxsize=1)
 def load_policy_rules() -> List[Dict]:
     rules: List[Dict] = []
-    if not RULES_PATH.exists():
-        return rules
-    with RULES_PATH.open('r', encoding='utf-8') as f:
+    for path in (RULES_PATH, CUSTOM_RULES_PATH):
+        if not path.exists():
+            continue
+        with path.open('r', encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                obj = json.loads(line)
+                if not isinstance(obj, dict) or not obj.get('rule_id'):
+                    continue
+                if obj.get('deleted') is True or obj.get('enabled') is False:
+                    continue
+                if isinstance(obj, dict) and obj.get('rule_id'):
+                    rules.append(obj)
+    return rules
+
+
+def clear_policy_rule_cache() -> None:
+    load_policy_rules.cache_clear()
+
+
+
+
+def _load_policy_rows_for_browser(path: Path, library: str, deletable: bool) -> List[Dict]:
+    rows: List[Dict] = []
+    if not path.exists():
+        return rows
+    with path.open('r', encoding='utf-8') as f:
         for line in f:
             line = line.strip()
             if not line:
                 continue
-            obj = json.loads(line)
-            if isinstance(obj, dict) and obj.get('rule_id'):
-                rules.append(obj)
-    return rules
+            try:
+                obj = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(obj, dict) or not obj.get('rule_id'):
+                continue
+            item = dict(obj)
+            item.setdefault('enabled', True)
+            item.setdefault('deleted', False)
+            item['library'] = library
+            item['library_label'] = '静态规则库' if library == 'static' else '动态规则库'
+            item['deletable'] = deletable
+            item['mutable'] = deletable
+            rows.append(item)
+    return rows
 
+
+def list_policy_knowledge_rules() -> Dict:
+    """Return static and custom rules for UI browsing.
+
+    Static rules are intentionally immutable/deletion-disabled. Custom rules are
+    user-managed dynamic rules and can be deleted via the existing rule-ingest
+    delete endpoint.
+    """
+    static_rules = _load_policy_rows_for_browser(RULES_PATH, library='static', deletable=False)
+    dynamic_rules = _load_policy_rows_for_browser(CUSTOM_RULES_PATH, library='dynamic', deletable=True)
+    active_dynamic = [row for row in dynamic_rules if row.get('deleted') is not True]
+    return {
+        'static_rules_file': str(RULES_PATH),
+        'dynamic_rules_file': str(CUSTOM_RULES_PATH),
+        'summary': {
+            'static_count': len(static_rules),
+            'dynamic_count': len(active_dynamic),
+            'total_count': len(static_rules) + len(active_dynamic),
+            'dynamic_deletable': True,
+            'static_deletable': False,
+        },
+        'rules': static_rules + active_dynamic,
+    }
 
 def retrieve_policy_rules(scene: str, table_name: str, column_summaries: List[Dict], top_k: int = 8) -> List[Dict]:
     rules = load_policy_rules()

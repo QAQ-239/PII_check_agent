@@ -3,64 +3,164 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>个人信息审核控制台</title>
-  <link rel="stylesheet" href="/static/style.css?v=20260330d" />
+  <title>个人信息安全检查</title>
+  <link rel="stylesheet" href="/static/style.css?v=20260513a" />
 </head>
 <body>
   <main class="app-shell">
-    <aside class="sidebar">
+    <header class="topbar">
       <div class="brand-block">
-        <p class="eyebrow">PII 审核实验室</p>
-        <h1>个人信息审核控制台</h1>
-        <p class="muted">在一个控制台中统一完成单条文本、文档、批量数据、数据库和服务器路径的隐私审核。</p>
+        <div>
+          <p class="eyebrow">Personal Information Security</p>
+          <h1>个人信息安全检查</h1>
+        </div>
       </div>
 
       <nav class="nav-sections">
+        <a href="#home" class="nav-card">
+          <span class="nav-index">00</span>
+          <span>
+            <strong>首页</strong>
+            <small>系统能力总览</small>
+          </span>
+        </a>
         <a href="#single-review" class="nav-card">
           <span class="nav-index">01</span>
           <span>
-            <strong>单条审核</strong>
-            <small>检测一段文本，查看命中项与脱敏结果。</small>
+            <strong>工作台</strong>
+            <small>单条文本检测</small>
           </span>
         </a>
         <a href="#document-review" class="nav-card">
           <span class="nav-index">02</span>
           <span>
-            <strong>文档审核</strong>
-            <small>处理 PDF、图片和 DOCX，并导出脱敏结果。</small>
+            <strong>文档检测</strong>
+            <small>OCR 与脱敏导出</small>
           </span>
         </a>
         <a href="#batch-review" class="nav-card">
           <span class="nav-index">03</span>
           <span>
-            <strong>批量审核</strong>
-            <small>一次上传多条数据，并导出 JSON 或 CSV 结果。</small>
+            <strong>任务管理</strong>
+            <small>批量审核与导出</small>
           </span>
         </a>
         <a href="#db-review" class="nav-card">
           <span class="nav-index">04</span>
           <span>
-            <strong>数据库控制台</strong>
-            <small>连接 MySQL、预览表数据并扫描结构化资产。</small>
+            <strong>数据资产</strong>
+            <small>MySQL 结构化扫描</small>
           </span>
         </a>
         <a href="#server-scan" class="nav-card">
           <span class="nav-index">05</span>
           <span>
-            <strong>服务器扫描</strong>
-            <small>扫描本地或远程服务器路径，并支持按隐私维度筛选。</small>
+            <strong>检查工具</strong>
+            <small>服务器路径巡检</small>
+          </span>
+        </a>
+        <a href="#rule-ingest" class="nav-card">
+          <span class="nav-index">06</span>
+          <span>
+            <strong>规则导入</strong>
+            <small>动态规则生成</small>
+          </span>
+        </a>
+        <a href="#knowledge-browser" class="nav-card">
+          <span class="nav-index">07</span>
+          <span>
+            <strong>知识库</strong>
+            <small>静态/动态规则浏览</small>
+          </span>
+        </a>
+        <a href="#history" class="nav-card">
+          <span class="nav-index">08</span>
+          <span>
+            <strong>历史记录</strong>
+            <small>运行回溯</small>
           </span>
         </a>
       </nav>
 
-      <div class="sidebar-note">
+      <div class="sidebar-note topbar-meta">
         <span class="note-dot"></span>
-        <p>推荐流程：先在单条审核里验证规则，再切换到文档、批量、数据库或服务器扫描做完整验证。</p>
+        <p>operator（操作员） · 2026-05-13</p>
       </div>
-    </aside>
+    </header>
 
     <div class="workspace">
-      <section class="stage" id="single-review">
+      <section class="cover-page workspace-page is-active" id="home">
+        <section class="hero-dashboard" aria-label="系统总览">
+        <div class="hero-copy">
+          <p class="eyebrow">智能检测与隐私合规审查</p>
+          <h2>统一识别、审查、脱敏和留痕个人信息风险</h2>
+          <p class="muted">参考数据安全监督检查类系统的蓝白科技风格，保留现有文本、文档、批量、数据库、服务器扫描和规则知识库能力。</p>
+          <div class="hero-actions">
+            <a href="#server-scan" class="action-link">进入服务器扫描</a>
+            <a href="#rule-ingest" class="action-link secondary-link">维护检测规则</a>
+          </div>
+        </div>
+        <div class="hero-orbit" aria-hidden="true">
+          <span class="orbit-node node-a">身份</span>
+          <span class="orbit-node node-b">联系</span>
+          <span class="orbit-node node-c">金融</span>
+          <span class="orbit-node node-d">凭证</span>
+          <div class="orbit-core">PII</div>
+        </div>
+        </section>
+
+        <section class="overview-strip" aria-label="能力指标">
+        <article class="overview-card"><span>检测实体类型</span><strong>8</strong><small>身份证、手机号、银行卡、邮箱等</small></article>
+        <article class="overview-card"><span>功能入口</span><strong>8</strong><small>检测、扫描、规则、知识库、历史回溯</small></article>
+        <article class="overview-card"><span>扫描资源</span><strong>多源</strong><small>本地目录、远程 SSH、MySQL、结构化文件</small></article>
+        <article class="overview-card"><span>处置动作</span><strong>3 类</strong><small>通过、复核、阻断/脱敏</small></article>
+        </section>
+
+        <section class="feature-launcher" aria-label="功能入口">
+          <a href="#single-review" class="feature-card">
+            <span>01</span>
+            <strong>单条文本审核</strong>
+            <small>输入一段文本，检测命中项、风险等级和脱敏结果。</small>
+          </a>
+          <a href="#document-review" class="feature-card">
+            <span>02</span>
+            <strong>文档检测</strong>
+            <small>上传 PDF、DOCX 或图片，执行 OCR 审核和脱敏导出。</small>
+          </a>
+          <a href="#batch-review" class="feature-card">
+            <span>03</span>
+            <strong>批量任务</strong>
+            <small>上传 TXT、CSV、JSON、JSONL，批量输出审核结果。</small>
+          </a>
+          <a href="#db-review" class="feature-card">
+            <span>04</span>
+            <strong>数据库资产</strong>
+            <small>连接 MySQL，预览表数据并扫描结构化敏感资产。</small>
+          </a>
+          <a href="#server-scan" class="feature-card">
+            <span>05</span>
+            <strong>服务器路径扫描</strong>
+            <small>扫描本地目录或远程服务器路径，生成资源级报告。</small>
+          </a>
+          <a href="#rule-ingest" class="feature-card">
+            <span>06</span>
+            <strong>规则导入</strong>
+            <small>解析规则材料，确认后写入自定义动态规则库。</small>
+          </a>
+          <a href="#knowledge-browser" class="feature-card">
+            <span>07</span>
+            <strong>知识库浏览</strong>
+            <small>查看静态规则库和动态规则库；动态规则可删除，静态规则只读。</small>
+          </a>
+          <a href="#history" class="feature-card">
+            <span>08</span>
+            <strong>历史记录</strong>
+            <small>回溯本机运行过的审核、扫描、规则解析和处置建议。</small>
+          </a>
+        </section>
+      </section>
+
+      <section class="stage workspace-page" id="single-review">
         <div class="stage-head">
           <p class="eyebrow">文本审核</p>
           <h2>单条审核</h2>
@@ -110,6 +210,31 @@
               <div class="stat-card"><span>风险等级</span><strong>{{ result.risk_level }}</strong></div>
               <div class="stat-card"><span>引擎</span><strong>{{ result.audit.model_version }}</strong></div>
             </div>
+            <div class="history-seed" data-history-seed data-task="单条审核" data-title="{{ input.doc_id if input else '单条审核' }}" data-risk="{{ result.risk_level }}" data-decision="{{ result.decision }}" data-summary="命中 {{ result.findings | length }} 项敏感信息" data-recommendation="{% if result.risk_level == 'high' %}建议阻断外发，先完成脱敏和审批。{% elif result.risk_level == 'medium' %}建议人工复核，确认最小必要范围。{% else %}可放行并保留审计记录。{% endif %}"></div>
+            <div class="visual-grid">
+              <div class="chart-card">
+                <h4>风险占比</h4>
+                <div class="chart-pie" data-high="{{ 1 if result.risk_level == 'high' else 0 }}" data-medium="{{ 1 if result.risk_level == 'medium' else 0 }}" data-low="{{ 1 if result.risk_level == 'low' else 0 }}"></div>
+                <p class="muted chart-caption">本次文本审核风险等级：{{ result.risk_level }}</p>
+              </div>
+              <div class="chart-card">
+                <h4>命中实体</h4>
+                <div class="bar-list">
+                  {% for f in result.findings[:6] %}
+                  <div class="bar-row"><span>{{ f.entity_type }}</span><i style="--bar: {{ (f.score * 100) | int }}%"></i><em>{{ '%.2f'|format(f.score) }}</em></div>
+                  {% endfor %}
+                  {% if not result.findings %}<p class="muted">未命中敏感实体。</p>{% endif %}
+                </div>
+              </div>
+            </div>
+            <div class="report-box">
+              <h4>审核报文</h4>
+              <p>系统对该文本完成个人信息安全检查，风险等级为 <strong>{{ result.risk_level }}</strong>，处置建议为 <strong>{{ result.decision }}</strong>。</p>
+              <ul>
+                <li>命中数量：{{ result.findings | length }} 项。</li>
+                <li>最终建议：{% if result.risk_level == 'high' %}过滤或阻断原文输出，先完成脱敏、最小化和审批。{% elif result.risk_level == 'medium' %}进入人工复核队列，确认业务必要性后再放行。{% else %}未发现明显高风险内容，可放行并保留审计。{% endif %}</li>
+              </ul>
+            </div>
             <h4>命中项</h4>
             <ul class="finding-list">
               {% for f in result.findings %}
@@ -125,7 +250,7 @@
         </div>
       </section>
 
-      <section class="stage" id="document-review">
+      <section class="stage workspace-page" id="document-review">
         <div class="stage-head">
           <p class="eyebrow">文档审核</p>
           <h2>文档审核</h2>
@@ -175,11 +300,23 @@
           <section class="panel result-panel">
             <h3>文档结果</h3>
             {% if document_result %}
+            {% set page_risk = namespace(high=0, medium=0, low=0) %}
+            {% for page in document_result.per_page %}
+              {% if page.risk_level == 'high' %}{% set page_risk.high = page_risk.high + 1 %}
+              {% elif page.risk_level == 'medium' %}{% set page_risk.medium = page_risk.medium + 1 %}
+              {% else %}{% set page_risk.low = page_risk.low + 1 %}{% endif %}
+            {% endfor %}
             <div class="stat-grid">
               <div class="stat-card"><span>文件</span><strong>{{ document_result.file_name }}</strong></div>
               <div class="stat-card"><span>风险等级</span><strong>{{ document_result.risk_level }}</strong></div>
               <div class="stat-card"><span>页数</span><strong>{{ document_result.total_pages }}</strong></div>
             </div>
+            <div class="history-seed" data-history-seed data-task="文档审核" data-title="{{ document_result.file_name }}" data-risk="{{ document_result.risk_level }}" data-decision="{{ document_result.decision }}" data-summary="共 {{ document_result.total_pages }} 页，命中 {{ document_result.findings_count }} 项" data-recommendation="{% if document_result.risk_level == 'high' %}建议下载脱敏版本后再流转。{% elif document_result.risk_level == 'medium' %}建议复核命中页并限制外发范围。{% else %}可保留审计记录后放行。{% endif %}"></div>
+            <div class="visual-grid">
+              <div class="chart-card"><h4>页风险分布</h4><div class="chart-pie" data-high="{{ page_risk.high }}" data-medium="{{ page_risk.medium }}" data-low="{{ page_risk.low }}"></div></div>
+              <div class="chart-card"><h4>命中概览</h4><div class="bar-list"><div class="bar-row"><span>命中项</span><i style="--bar: {{ [document_result.findings_count * 8, 100] | min }}%"></i><em>{{ document_result.findings_count }}</em></div><div class="bar-row"><span>页数</span><i style="--bar: {{ [document_result.total_pages * 12, 100] | min }}%"></i><em>{{ document_result.total_pages }}</em></div></div></div>
+            </div>
+            <div class="report-box"><h4>文档报文</h4><p>文档 <strong>{{ document_result.file_name }}</strong> 已完成检查，整体风险为 <strong>{{ document_result.risk_level }}</strong>。</p><ul><li>命中总数：{{ document_result.findings_count }} 项。</li><li>最终建议：{% if document_result.redacted_file %}优先使用已生成的脱敏文件对外流转。{% else %}如需外发，请先完成脱敏处理和人工复核。{% endif %}</li></ul></div>
             <p class="warning-line"><strong>告警/提示：</strong> {{ document_result.warnings | join(' | ') }}</p>
             <h4>脱敏预览</h4>
             <pre>{{ document_result.masked_preview or 'None' }}</pre>
@@ -199,7 +336,7 @@
         </div>
       </section>
 
-      <section class="stage" id="batch-review">
+      <section class="stage workspace-page" id="batch-review">
         <div class="stage-head">
           <p class="eyebrow">批量审核</p>
           <h2>批量审核</h2>
@@ -246,6 +383,12 @@
               <div class="stat-card"><span>总数</span><strong>{{ batch_result.total }}</strong></div>
               <div class="stat-card"><span>高/中/低</span><strong>{{ batch_result.high }}/{{ batch_result.medium }}/{{ batch_result.low }}</strong></div>
             </div>
+            <div class="history-seed" data-history-seed data-task="批量审核" data-title="{{ batch_result.job_id }}" data-risk="{% if batch_result.high > 0 %}high{% elif batch_result.medium > 0 %}medium{% else %}low{% endif %}" data-decision="{% if batch_result.high > 0 or batch_result.medium > 0 %}review{% else %}pass{% endif %}" data-summary="总数 {{ batch_result.total }}，高/中/低 {{ batch_result.high }}/{{ batch_result.medium }}/{{ batch_result.low }}" data-recommendation="{% if batch_result.high > 0 %}建议优先过滤高风险记录，仅导出脱敏结果。{% elif batch_result.medium > 0 %}建议复核中风险记录后再导出。{% else %}可导出结果并保留审计。{% endif %}"></div>
+            <div class="visual-grid">
+              <div class="chart-card"><h4>风险分布</h4><div class="chart-pie" data-high="{{ batch_result.high }}" data-medium="{{ batch_result.medium }}" data-low="{{ batch_result.low }}"></div></div>
+              <div class="chart-card"><h4>记录数量</h4><div class="bar-list"><div class="bar-row danger"><span>高风险</span><i style="--bar: {{ (batch_result.high / batch_result.total * 100) | int if batch_result.total else 0 }}%"></i><em>{{ batch_result.high }}</em></div><div class="bar-row warn"><span>中风险</span><i style="--bar: {{ (batch_result.medium / batch_result.total * 100) | int if batch_result.total else 0 }}%"></i><em>{{ batch_result.medium }}</em></div><div class="bar-row ok"><span>低风险</span><i style="--bar: {{ (batch_result.low / batch_result.total * 100) | int if batch_result.total else 0 }}%"></i><em>{{ batch_result.low }}</em></div></div></div>
+            </div>
+            <div class="report-box"><h4>批量报文</h4><p>批量任务 <strong>{{ batch_result.job_id }}</strong> 已完成，共处理 {{ batch_result.total }} 条记录。</p><ul><li>高风险 {{ batch_result.high }} 条，中风险 {{ batch_result.medium }} 条，低风险 {{ batch_result.low }} 条。</li><li>最终建议：{% if batch_result.high > 0 %}过滤高风险记录，导出前统一使用脱敏文本。{% elif batch_result.medium > 0 %}中风险记录需要复核确认。{% else %}本批次可放行导出。{% endif %}</li></ul></div>
             <p class="action-row">
               <a class="action-link" href="{{ batch_result.export_json }}" target="_blank">下载 JSON</a>
               <a class="action-link secondary-link" href="{{ batch_result.export_csv }}" target="_blank">下载 CSV</a>
@@ -263,7 +406,7 @@
         </div>
       </section>
 
-      <section class="stage" id="db-review">
+      <section class="stage workspace-page" id="db-review">
         <div class="stage-head">
           <p class="eyebrow">MySQL 控制台</p>
           <h2>数据库控制台</h2>
@@ -369,11 +512,16 @@
 
             <h4>命中规则</h4>
             <ul class="finding-list compact-list policy-list" id="db-scan-policy"></ul>
+
+            <h4>历史检测信息</h4>
+            <div class="resource-list" id="db-history-list">
+              <p class="muted empty-state">暂无数据库扫描历史。</p>
+            </div>
           </section>
         </div>
       </section>
 
-      <section class="stage" id="server-scan">
+      <section class="stage workspace-page" id="server-scan">
         <div class="stage-head">
           <p class="eyebrow">服务器扫描</p>
           <h2>服务器扫描控制台</h2>
@@ -464,13 +612,133 @@
             <ul class="finding-list compact-list" id="scan-errors">
               <li class="muted empty-state">尚未执行扫描。</li>
             </ul>
+
+            <h4>历史检测信息</h4>
+            <div class="resource-list" id="server-history-list">
+              <p class="muted empty-state">暂无服务器扫描历史。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="stage workspace-page" id="knowledge-browser">
+        <div class="stage-head">
+          <p class="eyebrow">知识库浏览</p>
+          <h2>静态 / 动态规则库</h2>
+          <p class="muted">静态规则库只读不可删除；动态规则库由规则导入生成，允许客户删除或禁用。</p>
+        </div>
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>筛选</h3>
+            <label>规则库类型</label>
+            <select id="knowledge-library-filter">
+              <option value="all">全部</option>
+              <option value="static">静态规则库（只读）</option>
+              <option value="dynamic">动态规则库（可删除）</option>
+            </select>
+            <label>关键词</label>
+            <input id="knowledge-keyword" placeholder="搜索标题、实体、依据或内容">
+            <button type="button" id="knowledge-refresh-btn">刷新知识库</button>
+            <p class="status-line" id="knowledge-status">等待加载知识库。</p>
+            <div class="stat-grid" id="knowledge-summary"></div>
+          </section>
+          <section class="panel result-panel">
+            <h3>规则列表</h3>
+            <div class="resource-list" id="knowledge-rule-list">
+              <p class="muted empty-state">加载后显示静态和动态规则。</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="stage workspace-page" id="history">
+        <div class="stage-head">
+          <p class="eyebrow">历史记录</p>
+          <h2>运行回溯</h2>
+          <p class="muted">记录本机浏览器中执行过的审核、扫描、规则解析结果，便于客户回看最终建议和处置报文。</p>
+        </div>
+        <section class="panel result-panel history-full-panel">
+          <div class="resource-top">
+            <h3>历史检测信息</h3>
+            <button type="button" class="secondary-button compact-action" id="history-clear-btn">清空本机历史</button>
+          </div>
+          <p class="muted">点击任意历史记录可查看当时保存的扫描报文、建议和明细。</p>
+          <div class="resource-list" id="history-list">
+            <p class="muted empty-state">暂无历史记录。</p>
+          </div>
+        </section>
+      </section>
+
+      <section class="stage workspace-page" id="rule-ingest">
+        <div class="stage-head">
+          <p class="eyebrow">规则导入</p>
+          <h2>规则智能解析</h2>
+          <p class="muted">上传 PDF、DOCX、TXT、CSV、JSON 或输入规则话术，系统先生成草案，确认后才写入自定义规则库。</p>
+        </div>
+
+        <div class="stage-grid">
+          <section class="panel form-panel">
+            <h3>规则材料</h3>
+
+            <label>上传规则文档</label>
+            <input id="rule-file" type="file" accept=".pdf,.docx,.txt,.csv,.json,.png,.jpg,.jpeg,.tif,.tiff">
+
+            <label>来源名称</label>
+            <input id="rule-source-name" value="人工上传规则">
+
+            <label>解析模式</label>
+            <select id="rule-parser-mode">
+              <option value="auto" selected>auto：优先 LLM，失败自动回退</option>
+              <option value="llm">llm：使用 LLM 生成草案</option>
+              <option value="heuristic">heuristic：仅使用关键词规则</option>
+            </select>
+
+            <label>规则话术</label>
+            <textarea id="rule-text" rows="9" placeholder="例如：包含身份证号和手机号的客户数据不得跨服务器传输，确需传输时必须脱敏并经过审批。"></textarea>
+
+            <label class="inline-check"><input id="rule-enable-ocr" type="checkbox"> 对图片或扫描 PDF 启用 OCR</label>
+
+            <button type="button" id="rule-analyze-btn">解析规则草案</button>
+            <button type="button" id="rule-approve-btn" class="secondary-button" disabled>确认写入规则库</button>
+            <p class="status-line" id="rule-status">等待规则材料。</p>
+          </section>
+
+          <section class="panel result-panel">
+            <h3>规则草案</h3>
+            <div class="stat-grid" id="rule-summary"></div>
+
+            <h4>解析提示</h4>
+            <ul class="finding-list compact-list" id="rule-warnings">
+              <li class="muted empty-state">尚未解析。</li>
+            </ul>
+
+            <h4>待确认规则</h4>
+            <div class="resource-list" id="rule-drafts">
+              <p class="muted empty-state">解析后，这里会显示规则草案、触发实体、场景和处置建议。</p>
+            </div>
+
+            <h4>自定义规则管理</h4>
+            <div class="button-row compact-row">
+              <button type="button" id="rule-refresh-btn" class="secondary-button">刷新规则</button>
+              <button type="button" id="rule-refresh-version-btn" class="secondary-button">刷新版本</button>
+            </div>
+            <div class="resource-list" id="rule-active-list">
+              <p class="muted empty-state">尚未加载自定义规则。</p>
+            </div>
+
+            <h4>版本回滚</h4>
+            <div class="resource-list" id="rule-version-list">
+              <p class="muted empty-state">尚未加载版本快照。</p>
+            </div>
           </section>
         </div>
       </section>
     </div>
   </main>
-  <script src="/static/db_console.js?v=20260330d"></script>
-  <script src="/static/server_scan_console.js?v=20260422a"></script>
-  <script src="/static/i18n_cn.js?v=20260330d"></script>
+  <script src="/static/insights_console.js?v=20260513a"></script>
+  <script src="/static/page_nav.js?v=20260513a"></script>
+  <script src="/static/db_console.js?v=20260513a"></script>
+  <script src="/static/server_scan_console.js?v=20260513a"></script>
+  <script src="/static/rule_ingest_console.js?v=20260513a"></script>
 </body>
 </html>

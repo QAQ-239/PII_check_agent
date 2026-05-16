@@ -95,7 +95,10 @@
       <div class="stat-card"><span>资源数</span><strong>${summary.scanned_resources ?? 0}</strong></div>
       <div class="stat-card"><span>高 / 中 / 低</span><strong>${summary.high_risk ?? 0} / ${summary.medium_risk ?? 0} / ${summary.low_risk ?? 0}</strong></div>
       <div class="stat-card"><span>处置统计</span><strong>阻断:${summary.block_count ?? 0} / 复核:${summary.review_count ?? 0} / 通过:${summary.pass_count ?? 0}</strong></div>
+      <div class="chart-card stat-wide"><h4>资源风险分布</h4><div class="chart-pie" data-high="${summary.high_risk ?? 0}" data-medium="${summary.medium_risk ?? 0}" data-low="${summary.low_risk ?? 0}"></div></div>
+      <div class="report-box stat-wide"><h4>服务器扫描报文</h4><p>本次共扫描 <strong>${summary.scanned_resources ?? 0}</strong> 个资源，发现高风险 <strong>${summary.high_risk ?? 0}</strong> 个。</p><ul><li>最终建议：${(summary.high_risk ?? 0) > 0 ? '优先过滤或隔离高风险资源，输出前进行脱敏和审批。' : (summary.medium_risk ?? 0) > 0 ? '复核中风险资源，确认业务必要性后放行。' : '未发现高风险资源，可保留报告后放行。'}</li></ul></div>
     `;
+    window.PiiInsights?.renderAllPies(els.summary);
     els.dimensionsEcho.textContent = (data.requested_dimensions || [])
       .map((item) => dimensionLabelMap[item] || item)
       .join("、") || "全部";
@@ -139,6 +142,32 @@
     renderSummary(data);
     renderResources(data);
     renderErrors(data);
+    const s = data.summary || {};
+    const reportText = (s.high_risk || 0) > 0
+      ? '优先过滤或隔离高风险资源，输出前进行脱敏和审批。'
+      : (s.medium_risk || 0) > 0
+        ? '复核中风险资源，确认业务必要性后放行。'
+        : '未发现高风险资源，可保留报告后放行。';
+    window.PiiInsights?.addHistory({
+      task: '服务器扫描',
+      title: data.report_id,
+      risk: (s.high_risk || 0) > 0 ? 'high' : (s.medium_risk || 0) > 0 ? 'medium' : 'low',
+      decision: (s.high_risk || 0) > 0 ? 'review' : 'pass',
+      summary: `扫描资源 ${s.scanned_resources || 0}，高/中/低 ${s.high_risk || 0}/${s.medium_risk || 0}/${s.low_risk || 0}`,
+      recommendation: reportText,
+      persist: false,
+      detail: {
+        report: reportText,
+        metrics: [
+          { label: '报告ID', value: data.report_id },
+          { label: '扫描资源', value: s.scanned_resources || 0 },
+          { label: '高/中/低', value: `${s.high_risk || 0}/${s.medium_risk || 0}/${s.low_risk || 0}` },
+          { label: '错误数', value: s.error_count || 0 },
+        ],
+        items: (data.resources || []).slice(0, 20).map((item) => `${item.resource_type}：${item.risk_level} / ${item.decision} / ${item.resource_id}`),
+        raw: data,
+      },
+    });
     setStatus(`扫描完成：${data.report_id}`, "success");
   }
 
