@@ -398,6 +398,8 @@ def set_custom_rule_enabled(rule_id: str, enabled: bool, operator: Optional[str]
         active_rules_file=str(CUSTOM_RULES_PATH),
         rule_count=len(rows),
         version=version,
+        message=f"规则 {rule_id} 已{'启用' if enabled else '禁用'}。",
+        version_id=version.version_id,
     )
 
 
@@ -414,6 +416,8 @@ def delete_custom_rule(rule_id: str, operator: Optional[str] = None) -> RuleMana
         active_rules_file=str(CUSTOM_RULES_PATH),
         rule_count=len(next_rows),
         version=version,
+        message=f"动态规则 {rule_id} 已删除。",
+        version_id=version.version_id,
     )
 
 
@@ -439,6 +443,8 @@ def rollback_custom_rules(version_id: str, operator: Optional[str] = None) -> Ru
         active_rules_file=str(CUSTOM_RULES_PATH),
         rule_count=len(rows),
         version=before,
+        message=f"已回滚到版本 {version_id}。",
+        version_id=before.version_id,
     )
 
 
@@ -522,7 +528,7 @@ def analyze_rule_text(
 
 def approve_rule_drafts(drafts: List[RuleDraft]) -> RuleIngestApproveResponse:
     CUSTOM_RULES_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _snapshot_custom_rules("approve", operator=None)
+    version = _snapshot_custom_rules("approve", operator=None)
     existing_ids = set()
     if CUSTOM_RULES_PATH.exists():
         with CUSTOM_RULES_PATH.open("r", encoding="utf-8") as f:
@@ -558,4 +564,5 @@ def approve_rule_drafts(drafts: List[RuleDraft]) -> RuleIngestApproveResponse:
         approved_count=len(approved),
         active_rules_file=str(CUSTOM_RULES_PATH),
         rule_ids=approved,
+        version=version,
     )

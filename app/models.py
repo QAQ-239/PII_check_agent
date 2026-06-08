@@ -153,6 +153,9 @@ class MySQLTableRequest(MySQLConnectionConfig):
 class MySQLTableScanRequest(MySQLTableRequest):
     use_llm: bool = Field(default=True)
     scene: str = Field(default="database_export")
+    task_name: Optional[str] = None
+    dimensions: Optional[List[str]] = None
+    history_id: Optional[str] = None
 
 
 class ServerScanMySQLTarget(BaseModel):
@@ -179,6 +182,8 @@ class ServerScanMySQLConfig(MySQLConnectionConfig):
 
 
 class ServerScanRequest(BaseModel):
+    task_name: Optional[str] = None
+    history_id: Optional[str] = None
     root_path: Optional[str] = None
     remote_server: Optional[RemoteServerConfig] = None
     recursive: bool = Field(default=True)
@@ -219,6 +224,9 @@ class ServerScanResourceResult(BaseModel):
     summary: str
     reasons: List[str] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
+    risk_counts: Dict[str, int] = Field(default_factory=lambda: {"high": 0, "medium": 0, "low": 0})
+    rule_hit_counts: Dict[str, int] = Field(default_factory=dict)
+    finding_samples: List[Dict[str, Any]] = Field(default_factory=list)
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
@@ -299,6 +307,8 @@ class TransferMonitorResponse(BaseModel):
 
 
 class TransferMonitorRequest(BaseModel):
+    task_name: Optional[str] = None
+    history_id: Optional[str] = None
     source: TransferEndpoint
     target: TransferEndpoint
     items: List[TransferItemRequest]
@@ -346,12 +356,6 @@ class RuleIngestApproveRequest(BaseModel):
     operator: Optional[str] = None
 
 
-class RuleIngestApproveResponse(BaseModel):
-    approved_count: int
-    active_rules_file: str
-    rule_ids: List[str]
-
-
 class RuleVersionInfo(BaseModel):
     version_id: str
     created_at: str
@@ -359,6 +363,13 @@ class RuleVersionInfo(BaseModel):
     operator: Optional[str] = None
     rule_count: int
     version_file: str
+
+
+class RuleIngestApproveResponse(BaseModel):
+    approved_count: int
+    active_rules_file: str
+    rule_ids: List[str]
+    version: Optional[RuleVersionInfo] = None
 
 
 class RuleManagementListResponse(BaseModel):
@@ -386,3 +397,5 @@ class RuleManagementActionResponse(BaseModel):
     active_rules_file: str
     rule_count: int
     version: Optional[RuleVersionInfo] = None
+    message: Optional[str] = None
+    version_id: Optional[str] = None

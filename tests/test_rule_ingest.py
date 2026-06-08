@@ -144,13 +144,16 @@ class RuleIngestTests(unittest.TestCase):
         js_text = Path("static/rule_ingest_console.js").read_text(encoding="utf-8")
 
         self.assertIn('id="rule-ingest"', template_text)
-        self.assertIn('id="rule-file"', template_text)
-        self.assertIn('id="rule-parser-mode"', template_text)
-        self.assertIn("/api/rule-ingest/analyze", js_text)
+        self.assertIn('id="rule-drafts"', template_text)
+        self.assertIn('id="rule-active-list"', template_text)
+        self.assertIn('id="rule-version-list"', template_text)
+        self.assertIn('data-new-task-module="rule"', template_text)
+        self.assertNotIn('id="rule-file"', template_text)
+        self.assertNotIn('id="rule-parser-mode"', template_text)
         self.assertIn("/api/rule-ingest/approve", js_text)
         self.assertIn("/api/rule-ingest/rules", js_text)
         self.assertIn("/api/rule-ingest/rollback", js_text)
-        self.assertIn("parser_mode", js_text)
+        self.assertIn("setDrafts", js_text)
 
 
 if __name__ == "__main__":

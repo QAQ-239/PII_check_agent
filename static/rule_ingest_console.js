@@ -1,12 +1,6 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const els = {
-    file: $("rule-file"),
-    sourceName: $("rule-source-name"),
-    parserMode: $("rule-parser-mode"),
-    text: $("rule-text"),
-    enableOcr: $("rule-enable-ocr"),
-    analyzeBtn: $("rule-analyze-btn"),
     approveBtn: $("rule-approve-btn"),
     refreshBtn: $("rule-refresh-btn"),
     refreshVersionBtn: $("rule-refresh-version-btn"),
@@ -18,7 +12,7 @@
     versionList: $("rule-version-list"),
   };
 
-  if (!els.analyzeBtn) return;
+  if (!els.activeList && !els.versionList && !els.drafts) return;
 
   let currentAnalysisId = null;
   let currentDrafts = [];
@@ -37,35 +31,40 @@
     els.status.dataset.tone = tone;
   }
 
-  async function analyzeRules() {
-    const form = new FormData();
-    if (els.file.files[0]) form.append("file", els.file.files[0]);
-    form.append("text", els.text.value || "");
-    form.append("source_name", els.sourceName.value || "人工上传规则");
-    form.append("parser_mode", els.parserMode.value || "auto");
-    form.append("enable_ocr", els.enableOcr.checked ? "true" : "false");
-
-    setStatus("正在解析规则材料...");
-    const resp = await fetch("/api/rule-ingest/analyze", {
-      method: "POST",
-      body: form,
-    });
+  async function requestJson(url, options = {}) {
+    const resp = await fetch(url, options);
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(data.detail || "规则解析失败");
+      throw new Error(data.detail || data.error || "Request failed");
     }
-    currentAnalysisId = data.analysis_id;
-    currentDrafts = data.drafts || [];
-    renderAnalyzeResult(data);
-    setStatus(`解析完成：${data.analysis_id}`, "success");
+    return data;
+  }
+
+  async function setRuleEnabled(ruleId, enabled) {
+    const data = await requestJson(`/api/rule-ingest/rules/${encodeURIComponent(ruleId)}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled, operator: "web_user" }),
+    });
+    setStatus(enabled ? `已启用规则：${ruleId}` : `已禁用规则：${ruleId}`, "success");
+    window.PiiInsights?.syncBackendHistory?.();
+    await loadRuleManagement();
+    return data;
+  }
+
+  async function loadRuleManagement() {
+    const data = await requestJson("/api/rule-ingest/rules");
+    renderRuleOverview(data);
+    renderActiveRules(data.rules || []);
+    renderVersions(data.versions || []);
+    return data;
   }
 
   async function approveRules() {
     if (!currentDrafts.length) {
       throw new Error("没有可写入的规则草案");
     }
-    setStatus("正在写入自定义规则库...");
-    const resp = await fetch("/api/rule-ingest/approve", {
+    const data = await requestJson("/api/rule-ingest/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -74,38 +73,12 @@
         operator: "web_user",
       }),
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.detail || "规则写入失败");
-    }
-    els.approveBtn.disabled = true;
-    window.PiiInsights?.addHistory({ task: '规则入库', title: data.active_rules_file, risk: 'low', decision: 'approved', summary: `已写入 ${data.approved_count} 条动态规则`, recommendation: '动态规则已进入自定义规则库，可在知识库浏览中删除。' });
-    setStatus(`已写入 ${data.approved_count} 条规则：${data.active_rules_file}`, "success");
-    await loadRuleManagement();
-  }
-
-  async function requestJson(url, options = {}) {
-    const resp = await fetch(url, options);
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.detail || "请求失败");
-    }
-    return data;
-  }
-
-  async function loadRuleManagement() {
-    const data = await requestJson("/api/rule-ingest/rules");
-    renderActiveRules(data.rules || []);
-    renderVersions(data.versions || []);
-  }
-
-  async function setRuleEnabled(ruleId, enabled) {
-    await requestJson(`/api/rule-ingest/rules/${encodeURIComponent(ruleId)}/status`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ enabled, operator: "web_user" }),
-    });
-    setStatus(enabled ? `已启用规则：${ruleId}` : `已禁用规则：${ruleId}`, "success");
+    currentDrafts = [];
+    currentAnalysisId = null;
+    if (els.approveBtn) els.approveBtn.disabled = true;
+    if (els.drafts) els.drafts.innerHTML = '<p class="muted empty-state">草案已确认写入动态规则库。</p>';
+    window.PiiInsights?.syncBackendHistory?.();
+    setStatus(`已写入 ${data.approved_count ?? 0} 条动态规则。`, "success");
     await loadRuleManagement();
   }
 
@@ -116,6 +89,7 @@
       body: JSON.stringify({ operator: "web_user" }),
     });
     setStatus(`已删除规则：${ruleId}`, "success");
+    window.PiiInsights?.syncBackendHistory?.();
     await loadRuleManagement();
   }
 
@@ -126,40 +100,26 @@
       body: JSON.stringify({ version_id: versionId, operator: "web_user" }),
     });
     setStatus(`已回滚到版本：${versionId}`, "success");
+    window.PiiInsights?.syncBackendHistory?.();
     await loadRuleManagement();
   }
 
-  function renderAnalyzeResult(data) {
-    els.summary.innerHTML = `
-      <div class="stat-card"><span>来源</span><strong>${escapeHtml(data.source_name)}</strong></div>
-      <div class="stat-card"><span>草案数</span><strong>${data.rule_count ?? 0}</strong></div>
-      <div class="stat-card"><span>解析器</span><strong>${escapeHtml(data.parser_mode || "auto")} → ${escapeHtml(data.parser_used || "-")}</strong></div>
-      <div class="stat-card"><span>LLM</span><strong>${data.llm_used ? "已使用" : "未使用"}</strong></div>
-      <div class="stat-card"><span>草案文件</span><strong>${escapeHtml(data.draft_file || "-")}</strong></div>
-      <div class="chart-card stat-wide"><h4>草案风险分布</h4><div class="chart-pie" data-high="${currentDrafts.filter((r) => r.risk_level === 'high').length}" data-medium="${currentDrafts.filter((r) => r.risk_level === 'medium').length}" data-low="${currentDrafts.filter((r) => r.risk_level === 'low').length}"></div></div>
-      <div class="report-box stat-wide"><h4>规则解析报文</h4><p>系统已生成 <strong>${data.rule_count ?? 0}</strong> 条待确认规则草案。</p><ul><li>最终建议：确认前请检查触发实体、适用场景和处置动作；确认后才会写入动态规则库。</li></ul></div>
-    `;
-    window.PiiInsights?.renderAllPies(els.summary);
-    window.PiiInsights?.addHistory({
-      task: '规则解析',
-      title: data.analysis_id,
-      risk: currentDrafts.some((r) => r.risk_level === 'high') ? 'high' : currentDrafts.some((r) => r.risk_level === 'medium') ? 'medium' : 'low',
-      decision: 'draft',
-      summary: `生成 ${data.rule_count ?? 0} 条规则草案，解析器 ${data.parser_used || '-'}。`,
-      recommendation: '确认前请检查触发实体、适用场景和处置动作；确认后才会写入动态规则库。',
-    });
 
-    const warnings = data.warnings || [];
-    els.warnings.innerHTML = warnings.length
-      ? warnings.map((item) => `<li>${escapeHtml(item)}</li>`).join("")
-      : '<li class="muted empty-state">没有解析警告。</li>';
-
+  function renderDrafts(data) {
+    currentAnalysisId = data.analysis_id;
+    currentDrafts = data.drafts || [];
+    if (els.warnings) {
+      const warnings = data.warnings || [];
+      els.warnings.innerHTML = warnings.length
+        ? warnings.map((item) => `<li>${escapeHtml(item)}</li>`).join("")
+        : '<li class="muted empty-state">没有解析警告。</li>';
+    }
+    if (!els.drafts) return;
     if (!currentDrafts.length) {
       els.drafts.innerHTML = '<p class="muted empty-state">没有生成规则草案，请补充更明确的规则话术。</p>';
-      els.approveBtn.disabled = true;
+      if (els.approveBtn) els.approveBtn.disabled = true;
       return;
     }
-
     els.drafts.innerHTML = currentDrafts.map((rule) => `
       <article class="resource-card">
         <div class="resource-top">
@@ -180,7 +140,26 @@
         </ul>
       </article>
     `).join("");
-    els.approveBtn.disabled = false;
+    if (els.approveBtn) els.approveBtn.disabled = false;
+    setStatus(`已生成 ${currentDrafts.length} 条待确认草案：${data.analysis_id}`, "success");
+  }
+
+  function renderRuleOverview(data) {
+    if (!els.summary) return;
+    const rules = data.rules || [];
+    const versions = data.versions || [];
+    const enabled = rules.filter((rule) => rule.enabled !== false).length;
+    const disabled = Math.max(0, rules.length - enabled);
+    const latest = versions[0];
+    const rollbackCount = versions.filter((version) => String(version.operation || "").includes("rollback")).length;
+    els.summary.innerHTML = `
+      <div class="stat-card"><span>动态规则</span><strong>${rules.length}</strong></div>
+      <div class="stat-card"><span>启用 / 禁用</span><strong>${enabled} / ${disabled}</strong></div>
+      <div class="stat-card"><span>版本快照</span><strong>${versions.length}</strong></div>
+      <div class="stat-card"><span>回滚记录</span><strong>${rollbackCount}</strong></div>
+      <div class="chart-card stat-wide"><h4>动态库状态</h4><div class="bar-list"><div class="bar-row ok"><span>启用</span><i style="--bar:${rules.length ? Math.round((enabled / rules.length) * 100) : 0}%"></i><em>${enabled}</em></div><div class="bar-row warn"><span>禁用</span><i style="--bar:${rules.length ? Math.round((disabled / rules.length) * 100) : 0}%"></i><em>${disabled}</em></div></div></div>
+      <div class="report-box stat-wide"><h4>动态库更新状态</h4><p>${latest ? `最近版本：${escapeHtml(latest.version_id)}，操作：${escapeHtml(latest.operation)}，规则数：${escapeHtml(latest.rule_count)}。` : "暂无版本快照。"}</p><ul><li>规则草案由“新建规则任务”生成，确认入库、启停、删除和回滚均在本页留痕。</li></ul></div>
+    `;
   }
 
   function renderActiveRules(rules) {
@@ -236,15 +215,7 @@
     `).join("");
   }
 
-  els.analyzeBtn.addEventListener("click", async () => {
-    try {
-      await analyzeRules();
-    } catch (err) {
-      setStatus(err.message || String(err), "error");
-    }
-  });
-
-  els.approveBtn.addEventListener("click", async () => {
+  els.approveBtn?.addEventListener("click", async () => {
     try {
       await approveRules();
     } catch (err) {
@@ -293,6 +264,13 @@
       setStatus(err.message || String(err), "error");
     }
   });
+
+  window.RuleIngestConsole = {
+    setDrafts(data) {
+      renderDrafts(data || {});
+      loadRuleManagement().catch(() => {});
+    },
+  };
 
   loadRuleManagement().catch(() => {});
 })();

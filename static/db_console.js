@@ -159,26 +159,7 @@
       <div class="report-box stat-wide"><h4>数据库扫描报文</h4><p>${reportText}</p><ul><li>表名：${table.table_name}</li><li>字段风险：高 ${highCols} / 中 ${mediumCols} / 低 ${lowCols}</li></ul></div>
     `;
     window.PiiInsights?.renderAllPies(els.scanSummary);
-    window.PiiInsights?.addHistory({
-      task: '数据库扫描',
-      title: table.table_name || 'MySQL 表扫描',
-      risk: table.overall_risk_level,
-      decision: table.decision,
-      summary: `字段数 ${table.columns.length}，高/中/低 ${highCols}/${mediumCols}/${lowCols}`,
-      recommendation: reportText,
-      persist: false,
-      detail: {
-        report: reportText,
-        metrics: [
-          { label: '表名', value: table.table_name || '-' },
-          { label: '字段数', value: table.columns.length },
-          { label: '高/中/低', value: `${highCols}/${mediumCols}/${lowCols}` },
-          { label: 'LLM', value: table.llm_used ? 'used' : 'fallback' },
-        ],
-        items: table.columns.map((col) => `${col.column_name}：${col.risk_level} / ${(col.detected_entities || []).join(', ') || '-'}`),
-        raw: table,
-      },
-    });
+    window.PiiInsights?.syncBackendHistory?.();
     els.scanColumns.innerHTML = table.columns.map((col) => `
       <tr>
         <td>${col.column_name}</td>

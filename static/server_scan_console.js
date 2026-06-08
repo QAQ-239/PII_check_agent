@@ -56,7 +56,7 @@
       max_files: Number(els.maxFiles.value || 200),
       strict_level: els.strictLevel.value,
       detection_engine: els.engine.value,
-      structured_use_llm: !!els.useLlm.checked,
+      structured_use_llm: !!els.useLlm.checked || els.engine.value === "llm",
       enable_ocr: !!els.enableOcr.checked,
       write_report: !!els.writeReport.checked,
       dimensions: selectedDimensions(),
@@ -118,9 +118,13 @@
         </div>
         <p class="resource-id">${item.resource_id}</p>
         <p class="muted">${item.summary}</p>
+        <div class="resource-meta">
+          <span class="resource-pill">高/中/低字段命中：${item.risk_counts?.high ?? 0}/${item.risk_counts?.medium ?? 0}/${item.risk_counts?.low ?? 0}</span>
+        </div>
         <ul class="finding-list compact-list">
           ${(item.reasons || []).map((reason) => `<li>${reason}</li>`).join("")}
         </ul>
+        ${(item.finding_samples || []).length ? `<details class="raw-detail"><summary>查看命中字段与过滤依据</summary><ul>${(item.finding_samples || []).slice(0, 10).map((sample) => `<li>${sample.entity_type || '-'}｜${sample.risk_level || '-'}｜${sample.reason || '-'}｜${(sample.basis || []).join('、') || '-'}</li>`).join('')}</ul></details>` : ''}
       </article>
     `).join("");
   }
@@ -148,26 +152,7 @@
       : (s.medium_risk || 0) > 0
         ? '复核中风险资源，确认业务必要性后放行。'
         : '未发现高风险资源，可保留报告后放行。';
-    window.PiiInsights?.addHistory({
-      task: '服务器扫描',
-      title: data.report_id,
-      risk: (s.high_risk || 0) > 0 ? 'high' : (s.medium_risk || 0) > 0 ? 'medium' : 'low',
-      decision: (s.high_risk || 0) > 0 ? 'review' : 'pass',
-      summary: `扫描资源 ${s.scanned_resources || 0}，高/中/低 ${s.high_risk || 0}/${s.medium_risk || 0}/${s.low_risk || 0}`,
-      recommendation: reportText,
-      persist: false,
-      detail: {
-        report: reportText,
-        metrics: [
-          { label: '报告ID', value: data.report_id },
-          { label: '扫描资源', value: s.scanned_resources || 0 },
-          { label: '高/中/低', value: `${s.high_risk || 0}/${s.medium_risk || 0}/${s.low_risk || 0}` },
-          { label: '错误数', value: s.error_count || 0 },
-        ],
-        items: (data.resources || []).slice(0, 20).map((item) => `${item.resource_type}：${item.risk_level} / ${item.decision} / ${item.resource_id}`),
-        raw: data,
-      },
-    });
+    window.PiiInsights?.syncBackendHistory?.();
     setStatus(`扫描完成：${data.report_id}`, "success");
   }
 

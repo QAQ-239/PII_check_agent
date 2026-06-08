@@ -122,7 +122,7 @@ def _scan_local_transfer_item(req: TransferMonitorRequest, item: TransferItemReq
     elif suffix in STRUCTURED_SUFFIXES:
         result = _scan_structured_file(
             local_path,
-            use_llm=req.structured_use_llm,
+            use_llm=req.structured_use_llm or req.detection_engine.value == "llm",
             allowed_entities=allowed_entities,
             resource_id=str(local_path),
             source_kind="transfer_local_file",
@@ -187,7 +187,7 @@ def _scan_remote_transfer_item(req: TransferMonitorRequest, item: TransferItemRe
         elif suffix in STRUCTURED_SUFFIXES:
             result = _scan_structured_file(
                 local_path,
-                use_llm=req.structured_use_llm,
+                use_llm=req.structured_use_llm or req.detection_engine.value == "llm",
                 allowed_entities=allowed_entities,
                 resource_id=resource_id,
                 source_kind="transfer_remote_file",

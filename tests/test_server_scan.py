@@ -65,7 +65,10 @@ class ServerScanTests(unittest.TestCase):
 
             self.assertEqual(response.resources[0].finding_count, 0)
             self.assertEqual(response.resources[0].risk_level, "low")
-            self.assertIn("selected dimensions", response.resources[0].reasons[0])
+            self.assertTrue(
+                "selected dimensions" in response.resources[0].reasons[0]
+                or "所选维度" in response.resources[0].reasons[0]
+            )
 
     def test_run_server_scan_mysql_with_mocked_manager(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
@@ -166,10 +169,12 @@ class ServerScanTests(unittest.TestCase):
 
     def test_server_scan_frontend_assets_present(self):
         template_text = Path("templates/index.html").read_text(encoding="utf-8")
-        js_text = Path("static/server_scan_console.js").read_text(encoding="utf-8")
-        self.assertIn('id="server-scan"', template_text)
-        self.assertIn('id="scan-mode"', template_text)
-        self.assertIn('/api/server-scan/run', js_text)
+        insights_text = Path("static/insights_console.js").read_text(encoding="utf-8")
+        self.assertIn('id="db-review"', template_text)
+        self.assertIn('id="asset-history-list"', template_text)
+        self.assertIn('data-new-task-module="asset"', template_text)
+        self.assertNotIn('id="server-scan"', template_text)
+        self.assertIn('/api/server-scan/run', insights_text)
 
 
 if __name__ == "__main__":

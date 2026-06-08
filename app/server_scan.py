@@ -22,7 +22,8 @@ from app.models import (
     StrictLevel,
 )
 from app.mysql_manager import fetch_table_payload, list_databases, list_tables
-from app.service import review_text
+from app.policy_engine import retrieve_policy_rules
+from app.service import HIGH_SENS, LOW_SENS, MED_SENS, review_text
 from app.structured_scan import scan_structured_content, scan_structured_tables
 
 TEXT_SUFFIXES = {".txt", ".md", ".log"}
@@ -39,6 +40,77 @@ DIMENSION_ENTITY_MAP = {
 }
 ALL_DIMENSIONS = tuple(DIMENSION_ENTITY_MAP.keys())
 
+
+
+def _finding_risk_level(entity_type: str) -> str:
+    if entity_type in HIGH_SENS:
+        return "high"
+    if entity_type in MED_SENS:
+        return "medium"
+    if entity_type in LOW_SENS:
+        return "low"
+    return "low"
+
+
+def _risk_counts_from_findings(findings) -> dict:
+    counts = {"high": 0, "medium": 0, "low": 0}
+    for finding in findings:
+        counts[_finding_risk_level(finding.entity_type)] += 1
+    return counts
+
+
+def _merge_risk_counts(left: dict, right: dict) -> dict:
+    return {level: int(left.get(level, 0) or 0) + int(right.get(level, 0) or 0) for level in ("high", "medium", "low")}
+
+
+def _policy_hits_for_findings(findings, scene: str, resource_name: str) -> List[dict]:
+    entities = sorted({finding.entity_type for finding in findings})
+    if not entities:
+        return []
+    return retrieve_policy_rules(
+        scene=scene,
+        table_name=resource_name,
+        column_summaries=[{"column_name": resource_name, "detected_entities": entities}],
+        top_k=8,
+    )
+
+
+def _rule_hit_counts(policy_hits: List[dict], hit_count: int) -> dict:
+    if hit_count <= 0:
+        return {}
+    counts = {}
+    for rule in policy_hits:
+        basis = str(rule.get("basis") or rule.get("title") or rule.get("rule_id") or "未命名规则")
+        counts[basis] = counts.get(basis, 0) + hit_count
+    return counts
+
+
+def _sample_findings(findings, policy_hits: Optional[List[dict]] = None, limit: int = 10) -> List[dict]:
+    basis = [str(rule.get("basis") or rule.get("title") or rule.get("rule_id")) for rule in (policy_hits or []) if rule.get("basis") or rule.get("title") or rule.get("rule_id")]
+    samples = []
+    for finding in findings[:limit]:
+        samples.append({
+            "entity_type": finding.entity_type,
+            "risk_level": _finding_risk_level(finding.entity_type),
+            "text_fragment": finding.text_fragment,
+            "reason": finding.reason,
+            "basis": basis[:3],
+        })
+    return samples
+
+
+def _format_policy_reasons(policy_hits: List[dict], findings, engine_used: str) -> List[str]:
+    if not findings:
+        return [f"未在所选维度下命中需过滤的敏感字段（检测引擎：{engine_used}）。"]
+    reasons = []
+    for rule in policy_hits[:5]:
+        basis = str(rule.get("basis") or rule.get("title") or rule.get("rule_id"))
+        title = str(rule.get("title") or "命中合规规则")
+        action = str(rule.get("recommended_action") or "review")
+        reasons.append(f"过滤依据：{basis}｜{title}｜建议动作：{action}")
+    if reasons:
+        return _dedupe(reasons)[:6]
+    return _build_text_reasons(findings, engine_used)
 
 def _max_risk(left: str, right: str) -> str:
     return left if RISK_ORDER.get(left, 0) >= RISK_ORDER.get(right, 0) else right
@@ -161,6 +233,7 @@ def _scan_text_file(
         entity_types=allowed_entities,
         detection_engine=detection_engine,
     )
+    policy_hits = _policy_hits_for_findings(findings, scene="server_scan", resource_name=resource_id or str(scan_path))
     merged_metadata = dict(metadata or {})
     merged_metadata.update({"engine_used": engine_used, "size_bytes": scan_path.stat().st_size})
     return ServerScanResourceResult(
@@ -171,7 +244,10 @@ def _scan_text_file(
         risk_level=risk_level,
         finding_count=len(findings),
         summary=f"text file scanned with {engine_used}, findings={len(findings)}",
-        reasons=_build_text_reasons(findings, engine_used),
+        reasons=_format_policy_reasons(policy_hits, findings, engine_used),
+        risk_counts=_risk_counts_from_findings(findings),
+        rule_hit_counts=_rule_hit_counts(policy_hits, len(findings)),
+        finding_samples=_sample_findings(findings, policy_hits),
         metadata=merged_metadata,
     )
 
@@ -197,6 +273,11 @@ def _scan_document_file(
     finding_count = 0
     page_hits = 0
     reasons: List[str] = []
+    all_findings = []
+    risk_counts = {"high": 0, "medium": 0, "low": 0}
+    rule_hit_counts = {}
+    samples = []
+    engine_names = set()
     for page in pages:
         page_text = str(page.get("text") or "").strip()
         if not page_text:
@@ -209,7 +290,17 @@ def _scan_document_file(
         )
         if findings:
             page_hits += 1
-            reasons.extend(_build_text_reasons(findings, engine_used))
+            policy_hits = _policy_hits_for_findings(findings, scene="server_scan", resource_name=resource_id or str(scan_path))
+            reasons.extend(_format_policy_reasons(policy_hits, findings, engine_used))
+            page_samples = _sample_findings(findings, policy_hits, limit=10)
+            for sample in page_samples:
+                sample["page"] = page.get("page")
+            samples.extend(page_samples)
+            for basis, count in _rule_hit_counts(policy_hits, len(findings)).items():
+                rule_hit_counts[basis] = rule_hit_counts.get(basis, 0) + count
+        risk_counts = _merge_risk_counts(risk_counts, _risk_counts_from_findings(findings))
+        all_findings.extend(findings)
+        engine_names.add(engine_used)
         finding_count += len(findings)
         overall_risk = _max_risk(overall_risk, risk_level)
         if page_decision == "review":
@@ -230,6 +321,9 @@ def _scan_document_file(
         summary=f"document scanned across {len(pages)} page(s), pages_with_hits={page_hits}",
         reasons=_dedupe(reasons)[:6],
         warnings=warnings,
+        risk_counts=risk_counts,
+        rule_hit_counts=rule_hit_counts,
+        finding_samples=samples[:10],
         metadata=merged_metadata,
     )
 
@@ -254,6 +348,21 @@ def _scan_structured_file(
     high_risk_tables = sum(1 for table in response.tables if table.overall_risk_level == "high")
     merged_metadata = dict(metadata or {})
     merged_metadata.update({"table_count": response.table_count, "statement_count": response.statement_count})
+    rule_counts = {}
+    samples = []
+    for table in response.tables:
+        for rule in table.policy_hits:
+            basis = rule.basis or rule.title or rule.rule_id
+            rule_counts[basis] = rule_counts.get(basis, 0) + max(1, sum(len(col.sample_hits) for col in table.columns))
+        for col in table.columns:
+            for hit in col.sample_hits[:3]:
+                samples.append({
+                    "entity_type": ",".join(col.detected_entities) or col.asset_type,
+                    "risk_level": col.risk_level,
+                    "text_fragment": hit.value_preview,
+                    "reason": f"字段 {col.column_name} 命中 {col.asset_type}",
+                    "basis": table.compliance_basis[:3],
+                })
     return ServerScanResourceResult(
         resource_id=resource_id or str(scan_path),
         source_kind=source_kind,
@@ -263,6 +372,13 @@ def _scan_structured_file(
         finding_count=finding_count,
         summary=f"{response.table_count} table(s) scanned, high_risk_tables={high_risk_tables}",
         reasons=_build_structured_reasons(response),
+        risk_counts={
+            "high": sum(1 for table in response.tables for col in table.columns if col.risk_level == "high" for _ in col.sample_hits),
+            "medium": sum(1 for table in response.tables for col in table.columns if col.risk_level == "medium" for _ in col.sample_hits),
+            "low": sum(1 for table in response.tables for col in table.columns if col.risk_level == "low" for _ in col.sample_hits),
+        },
+        rule_hit_counts=rule_counts,
+        finding_samples=samples[:10],
         metadata=merged_metadata,
     )
 
@@ -291,7 +407,7 @@ def _resolve_mysql_targets(config: ServerScanMySQLConfig) -> List[Tuple[str, str
     return resolved
 
 
-def _scan_mysql_tables(config: ServerScanMySQLConfig, allowed_entities: Optional[List[str]] = None) -> Tuple[List[ServerScanResourceResult], List[ServerScanError]]:
+def _scan_mysql_tables(config: ServerScanMySQLConfig, allowed_entities: Optional[List[str]] = None, force_use_llm: bool = False) -> Tuple[List[ServerScanResourceResult], List[ServerScanError]]:
     results: List[ServerScanResourceResult] = []
     errors: List[ServerScanError] = []
 
@@ -302,11 +418,27 @@ def _scan_mysql_tables(config: ServerScanMySQLConfig, allowed_entities: Optional
             response = scan_structured_tables(
                 source_name=resource_id,
                 tables=[table_payload],
-                use_llm=config.use_llm,
+                use_llm=config.use_llm or force_use_llm,
                 scene=config.scene,
                 allowed_entities=allowed_entities,
             )
             finding_count = _count_sample_hits(response)
+            rule_counts = {}
+            samples = []
+            for scanned_table in response.tables:
+                table_hit_total = sum(len(col.sample_hits) for col in scanned_table.columns)
+                for rule in scanned_table.policy_hits:
+                    basis = rule.basis or rule.title or rule.rule_id
+                    rule_counts[basis] = rule_counts.get(basis, 0) + max(1, table_hit_total)
+                for col in scanned_table.columns:
+                    for hit in col.sample_hits[:3]:
+                        samples.append({
+                            "entity_type": ",".join(col.detected_entities) or col.asset_type,
+                            "risk_level": col.risk_level,
+                            "text_fragment": hit.value_preview,
+                            "reason": f"字段 {col.column_name} 命中 {col.asset_type}",
+                            "basis": scanned_table.compliance_basis[:3],
+                        })
             results.append(
                 ServerScanResourceResult(
                     resource_id=resource_id,
@@ -317,6 +449,13 @@ def _scan_mysql_tables(config: ServerScanMySQLConfig, allowed_entities: Optional
                     finding_count=finding_count,
                     summary=f"{response.table_count} table(s) scanned from MySQL",
                     reasons=_build_structured_reasons(response),
+                    risk_counts={
+                        "high": sum(1 for scanned_table in response.tables for col in scanned_table.columns if col.risk_level == "high" for _ in col.sample_hits),
+                        "medium": sum(1 for scanned_table in response.tables for col in scanned_table.columns if col.risk_level == "medium" for _ in col.sample_hits),
+                        "low": sum(1 for scanned_table in response.tables for col in scanned_table.columns if col.risk_level == "low" for _ in col.sample_hits),
+                    },
+                    rule_hit_counts=rule_counts,
+                    finding_samples=samples[:10],
                     metadata={"database": database, "table": table, "table_count": response.table_count},
                 )
             )
@@ -455,6 +594,7 @@ def run_server_scan(req: ServerScanRequest, output_dir: Path) -> ServerScanRespo
     errors: List[ServerScanError] = []
     root_path = Path(req.root_path).resolve() if req.root_path else None
     requested_dimensions, allowed_entities = _resolve_dimensions(req.dimensions)
+    effective_structured_use_llm = req.structured_use_llm or req.detection_engine == DetectionEngine.llm
 
     if root_path:
         if not root_path.exists() or not root_path.is_dir():
@@ -488,7 +628,7 @@ def run_server_scan(req: ServerScanRequest, output_dir: Path) -> ServerScanRespo
                 else:
                     result = _scan_structured_file(
                         path,
-                        use_llm=req.structured_use_llm,
+                        use_llm=effective_structured_use_llm,
                         allowed_entities=allowed_entities,
                     )
                 resources.append(result)
@@ -496,12 +636,14 @@ def run_server_scan(req: ServerScanRequest, output_dir: Path) -> ServerScanRespo
                 errors.append(ServerScanError(resource_id=str(path), source_kind="file", error=str(exc)))
 
     if req.remote_server:
+        if req.detection_engine == DetectionEngine.llm and not req.structured_use_llm:
+            req.structured_use_llm = True
         remote_results, remote_errors = _scan_remote_files(req, allowed_entities=allowed_entities)
         resources.extend(remote_results)
         errors.extend(remote_errors)
 
     if req.mysql:
-        mysql_results, mysql_errors = _scan_mysql_tables(req.mysql, allowed_entities=allowed_entities)
+        mysql_results, mysql_errors = _scan_mysql_tables(req.mysql, allowed_entities=allowed_entities, force_use_llm=effective_structured_use_llm)
         resources.extend(mysql_results)
         errors.extend(mysql_errors)
 

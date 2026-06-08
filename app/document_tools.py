@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 MODEL_ROOT = Path(__file__).resolve().parent.parent / "model"
+PROJECT_ROOT = MODEL_ROOT.parent
 
 os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
@@ -63,18 +64,28 @@ def _load_paddleocr_local() -> object:
     rec_dir = os.getenv("PADDLE_OCR_REC_MODEL_DIR")
     cls_dir = os.getenv("PADDLE_OCR_CLS_MODEL_DIR")
 
-    if not det_dir:
-        candidate = MODEL_ROOT / "PP-OCRv5_server_det_infer"
-        if candidate.exists():
-            det_dir = str(candidate)
-    if not rec_dir:
-        candidate = MODEL_ROOT / "PP-OCRv5_server_rec_infer"
-        if candidate.exists():
-            rec_dir = str(candidate)
-    if not cls_dir:
-        candidate = MODEL_ROOT / "ch_ppocr_mobile_v2.0_cls_infer"
-        if candidate.exists():
-            cls_dir = str(candidate)
+    candidate_roots = []
+    configured_root = os.getenv("PADDLE_OCR_MODEL_ROOT")
+    if configured_root:
+        candidate_roots.append(Path(configured_root))
+    candidate_roots.append(MODEL_ROOT)
+    candidate_roots.extend(sorted(PROJECT_ROOT.glob("model_ocr_*"), reverse=True))
+
+    for root in candidate_roots:
+        if not det_dir:
+            candidate = root / "PP-OCRv5_server_det_infer"
+            if candidate.exists():
+                det_dir = str(candidate)
+        if not rec_dir:
+            candidate = root / "PP-OCRv5_server_rec_infer"
+            if candidate.exists():
+                rec_dir = str(candidate)
+        if not cls_dir:
+            candidate = root / "ch_ppocr_mobile_v2.0_cls_infer"
+            if candidate.exists():
+                cls_dir = str(candidate)
+        if det_dir and rec_dir:
+            break
 
     if not det_dir or not rec_dir:
         missing = []
@@ -86,8 +97,7 @@ def _load_paddleocr_local() -> object:
             "Missing local OCR model dirs for: "
             + ",".join(missing)
             + ". Set env PADDLE_OCR_DET_MODEL_DIR/PADDLE_OCR_REC_MODEL_DIR"
-            " or place extracted model folders under "
-            f"{MODEL_ROOT}"
+            " or place extracted model folders under the project model/model_ocr_* directory."
         )
 
     for p in [det_dir, rec_dir]:

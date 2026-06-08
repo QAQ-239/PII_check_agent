@@ -16,3 +16,13 @@ datasets
 dicuss
 model
 uploads
+env
+example
+test_over
+pipeline.md
+skills-lock.json
+model_ocr_20260604-160915
+.deploy_backups/
+logs/
+.agents/
+safe/

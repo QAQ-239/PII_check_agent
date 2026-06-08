@@ -7,7 +7,8 @@ from app.presidio_adapter import detect_with_presidio, presidio_available
 
 
 HIGH_SENS = {"CN_ID", "BANK_CARD"}
-MED_SENS = {"PHONE", "EMAIL", "ADDRESS_HINT", "NAME_HINT", "PASSWORD_HINT"}
+MED_SENS = {"PHONE", "EMAIL", "ADDRESS_HINT", "PASSWORD_HINT"}
+LOW_SENS = {"NAME_HINT"}
 
 
 def _merge_findings(*groups: List[Finding]) -> List[Finding]:

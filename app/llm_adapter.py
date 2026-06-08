@@ -8,7 +8,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 from app.detectors import detect
 from app.models import Finding
 
-MODEL_PATH = os.getenv("PII_LLM_MODEL_PATH", "/home/Newdisk2/aofanyu/qwen3.5-27B")
+MODEL_PATH = os.getenv("PII_LLM_MODEL_PATH", str(Path(__file__).resolve().parents[1] / "model"))
 GPU_DEVICE = os.getenv("PII_LLM_GPU", "cuda")
 
 ENTITY_ALIAS: Dict[str, str] = {
